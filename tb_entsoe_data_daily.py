@@ -1,8 +1,6 @@
 import os
 import json
-import requests
 import pandas as pd
-from datetime import timedelta
 from api_client import scrap_data, get_sun_forecast
 import thingsboard_send_data
 from config import price_cache_path
@@ -18,7 +16,6 @@ def get_prices_json(start, end):
     filename = price_cache_path(start)
 
     if not os.path.exists(filename):
-        print("error")
         scrap_data(filename, start, end)
 
     df = pd.read_excel(filename, engine="openpyxl")

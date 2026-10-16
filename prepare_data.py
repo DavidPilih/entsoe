@@ -1,10 +1,9 @@
 import pandas as pd
 from pathlib import Path
 import json
-from typing import List, Dict, Any, Tuple
+from typing import List, Tuple
 import traceback
-from api_client import scrap_data
-from api_client import scrap_data_sun, get_sun_forecast
+from api_client import scrap_data, get_sun_forecast
 import time
 from filelock import FileLock
 import os
@@ -18,7 +17,6 @@ from algo import optimize_energy
 
 # Ocena: 1000 W/m² pomeni polno razpoložljivo moč polnjenja.
 SOLAR_REFERENCE_W_M2 = 1000.0
-ENERGY_STEPS = 100  # Ločljivost: 1 % energije enega 15-minutnega intervala.
 
 def fetch_solar_parameters(unique_id):
     """Vrne trenutno nazivno moč; ničlo ob communication.error nadomesti s 100 kW."""
@@ -99,43 +97,6 @@ def solar_percentages(forecast, timestamps):
             / SOLAR_REFERENCE_W_M2 * 100).round().astype(int).tolist()
 
 
-def optimize_consumption(data, capacity, power, soc, min_soc, max_soc,
-                         buy_mask, trade_mask, sun_percent, sun_factor,
-                         consumption_kw, tail_kw, margin, minimum_profit, *, solar_kw=None):
-    """Compatibility entrypoint. Solar must be supplied as an independent kW series."""
-    return optimize_energy(data, capacity, power, soc, min_soc, max_soc,
-                           solar_kw if solar_kw is not None else [0.] * len(data),
-                           consumption_kw, margin, minimum_profit, active=trade_mask)
-
-
-def getwh(date, lat, lng):
-    loc_key = f"{lat}_{lng}"
-    path = "cache/sun_data/sun_data.json"
-    lock_path = path + ".lock"
-
-    def _read():
-        with open(path, "r", encoding="utf-8") as file:
-            return json.load(file)
-
-    with FileLock(lock_path, timeout=60):
-        try:
-            data = _read()
-            has_entry = date in data and loc_key in data[date]
-        except FileNotFoundError:
-            has_entry = False
-
-    if not has_entry:
-        scrap_data_sun(lat, lng, date, date)
-        with FileLock(lock_path, timeout=60):
-            data = _read()
-
-    entry = data[date][loc_key]
-    fwh = entry["fwh"]
-    lwh = entry["lwh"]
-
-    return fwh, lwh
-
-
 def load_price_data(filename: str, start: pd.Timestamp, end: pd.Timestamp) -> List[Tuple[pd.Timestamp, float]]:
     filepath = Path(filename)
     lock_path = filename + ".lock"
@@ -167,8 +128,6 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         raise ValueError("margin mora biti število med 0 in 1 (0.1 = 10 %).")
     if not isinstance(use_sun_data, bool):
         raise ValueError("use_sun_data mora biti boolean.")
-    if isinstance(sun_factor, bool) or not isinstance(sun_factor, (int, float)) or not math.isfinite(sun_factor) or sun_factor < 0:
-        raise ValueError("sun_factor mora biti končno nenegativno število.")
 
     if isinstance(min_soc, bool) or isinstance(max_soc, bool):
         raise ValueError("min_soc in max_soc morata biti števili med 0 in 1.")
@@ -217,19 +176,15 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
             data_tomorrow = load_price_data(filename_tomorrow, tomorrow_start, tomorrow_end)
             if len(data_tomorrow) > 0:
                 have_tomorrow = True
-        except Exception as e:
+        except Exception:
             have_tomorrow = False
         progress(f"Jutrišnje cene: {'na voljo' if have_tomorrow else 'niso na voljo'}.")
-    else:
-        pass
-        # print("include_next_day=False, jutrišnji dan se ne preverja.")
 
     combined = data_today + (data_tomorrow if have_tomorrow else [])
     n_today = len(data_today)
 
     date_tomorrow = (pd.Timestamp(date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 
-    fwh = lwh = fwh_tom = lwh_tom = None
     progress("Berem povezavo in nazivno moč sončne ...")
     solar = fetch_solar_parameters(unique_id) if use_sun_data else None
     progress(f"Sončna pripravljena: {solar['name'] if solar else 'izključena'}.")
@@ -270,18 +225,6 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     for order, percent in zip(orders, sun_percent):
         order['sun_percent'] = percent
 
-    charging_times = [{"time": o["time"], "value": o["energy_fraction"]}
-                      for o in orders if o["order"] == "buy"]
-    discharging_times = [{"time": o["time"], "value": -o["energy_fraction"]}
-                         for o in orders if o["order"] == "sell"]
-
-    #za mqtt
-    result = {
-        "charging": charging_times,
-        "discharging": discharging_times,
-    }
-
-    #za database
     from_dt = pd.Timestamp(f"{date} {from_time}", tz="Europe/Ljubljana")
 
     database_data = []
@@ -299,13 +242,14 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
             action = 0
 
         database_data.append({
-            "device_id": "",
             "timestamp": order["time"],
             "value": action
         })
 
-    result['energy_balance'] = [o for o, active in zip(orders, trade_mask) if active]
-    result['solar_device'] = solar
+    result = {
+        'energy_balance': [o for o, active in zip(orders, trade_mask) if active],
+        'solar_device': solar,
+    }
 
     suffix_2day = "_2day" if have_tomorrow else ""
 
@@ -325,10 +269,6 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
             filename_png,
             day_boundary=n_today if have_tomorrow else None,
             end_date=tomorrow_start if have_tomorrow else None,
-            fwh=fwh,
-            lwh=lwh,
-            fwh_tom=fwh_tom,
-            lwh_tom=lwh_tom,
             tomorrow_date=tomorrow_start if have_tomorrow else None,
 
             capacity=capacity,

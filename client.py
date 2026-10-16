@@ -12,25 +12,6 @@ from prepare_data import main
 db_queue = queue.Queue()
 
 
-def fetch_schedule(device_id, from_time, next_day=False):
-    today = pd.Timestamp.now(tz="Europe/Ljubljana").normalize()
-    start_ts = to_ms(f"{today.strftime('%Y-%m-%d')} {from_time}")
-    end_ts = to_ms(today + pd.DateOffset(days=2 if next_day else 1))
-    conn = db_connect()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                'SELECT "timestamp", "protocol" FROM device_energy_schedule '
-                'WHERE device_id = %s AND "protocol" IS NOT NULL '
-                'AND "timestamp" >= %s AND "timestamp" < %s '
-                'ORDER BY "timestamp"',
-                (device_id, start_ts, end_ts),
-            )
-            return [{"ts": ts, "protocol": protocol} for ts, protocol in cur.fetchall()]
-    finally:
-        conn.close()
-
-
 def fetch_manual_schedule(device_id, start, end):
     """Prebere tudi ročne ukaze pred from_time, saj določajo lastništvo dneva."""
     conn = db_connect()
@@ -46,20 +27,6 @@ def fetch_manual_schedule(device_id, start, end):
             return {int(ts): value for ts, value in cur.fetchall()}
     finally:
         conn.close()
-
-
-def schedule_end_soc(schedule, soc, capacity, power, min_soc, max_soc, forecast=None):
-    """Ocena SOC po 15-minutnih ukazih, z omejitvijo po vsakem ukazu."""
-    soc = min(max(float(soc), float(min_soc)), float(max_soc))
-    for item in schedule:
-        soc += float(item["value"]) * float(power) * 0.25 / float(capacity)
-        soc = min(max(soc, float(min_soc)), float(max_soc))
-        if forecast is not None:
-            forecast.append({
-                "ts": to_ms(item["timestamp"]) + 15 * 60 * 1000,
-                "values": {"forecasted_soc[%]": soc * 100},
-            })
-    return soc
 
 
 def fetch_device_regimes(device_id):
@@ -245,7 +212,6 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     now = pd.Timestamp.now(tz="UTC").ceil("15min").tz_convert("Europe/Ljubljana")
     def_date = now.strftime("%Y-%m-%d")
     def_time = now.strftime("%H:%M")
-    # def_time = "00:00"
 
 
     capacity = payload["capacity"]
@@ -260,7 +226,6 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     max_soc = payload.get("max_soc", 1)
     next_day = payload.get("next_day", True)
     use_sun_data = payload.get("use_sun_data", True)
-    sun_factor = payload.get("sun_factor", 1.2)
     power_factor = payload.get("power_factor", 1)
     margin = payload.get("margin", 0.1)
     use_regime = payload.get("use_regime", False)
@@ -275,10 +240,9 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         f"date={date}, start_time={from_time}, next_day={next_day}, "
         f"latitude={lat}, longitude={lng}, minimum_profit={minimum_profit}, "
         f"margin={margin}, use_consumption={use_consumption}, "
-        f"use_sun_data={use_sun_data}, sun_factor={sun_factor}, use_regime={use_regime}"
+        f"use_sun_data={use_sun_data}, use_regime={use_regime}"
     )
 
-    schedule = []
     selected_regimes = {}
     if use_regime:
         device_id = fetch_device_id(unique_id)
@@ -326,14 +290,13 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         "ts": to_ms(start),
         "values": {"forecasted_soc[%]": min(max(float(soc), float(min_soc)), float(max_soc)) * 100},
     }] if periods else []
-    solar_device = None
     for period_start, period_end, include_next_day in periods:
         is_manual = period_start.date() in manual_days
         progress(f"Pripravljam obdobje {period_start}–{period_end} ...")
         calculation, calculated = main(
             capacity, power, minimum_profit, period_start.strftime("%Y-%m-%d"),
             lat, lng, period_start.strftime("%H:%M"), soc, include_next_day,
-            use_sun_data=use_sun_data, margin=margin, sun_factor=sun_factor,
+            use_sun_data=use_sun_data, margin=margin,
             min_soc=min_soc, max_soc=max_soc,
             use_consumption=use_consumption, unique_id=unique_id,
             graph_parameters={"power_factor": power_factor, "use_regime": use_regime},
@@ -346,8 +309,6 @@ def process_request(payload, *, dry_run=False, manual_end=None):
              if start_ms <= to_ms(item["timestamp"]) < end_ms),
             key=lambda item: to_ms(item["timestamp"]),
         )
-        solar_device = calculation['solar_device']
-        effective = calculated
         # Manual commands retain ownership: never overwrite them or publish auto commands for that day.
         if not is_manual:
             database_data.extend(calculated)
@@ -361,7 +322,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         } for item in balance)
         if balance:
             soc = balance[-1]["soc"]
-        response_data.extend(effective)
+        response_data.extend(calculated)
 
     result = {
         "success": True,
@@ -374,11 +335,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         ],
     }
 
-    # MQTT odgovor vsebuje samo success, unique_id in data.
-    # Bilanca gre v ThingsBoard kot telemetrija forecast_*.
-    # result['energy_balance'] = energy_balance
-    # result['solar_device'] = solar_device
-    # result['dry_run'] = dry_run
+    # MQTT odgovor vsebuje samo success, unique_id in data; bilanca gre v TB kot forecast_*.
     telemetry = to_data_points(publish_data) + soc_forecast + balance_data_points(energy_balance)
     if energy_balance:
         telemetry.append({"ts": to_ms(start), "values": {
