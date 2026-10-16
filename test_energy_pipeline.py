@@ -18,8 +18,8 @@ class PipelineTests(unittest.TestCase):
         with patch.object(prepare_data, 'fetch_consumption_device_id', return_value='solar-id'), \
              patch.object(prepare_data.psycopg2, 'connect', return_value=connection), \
              redirect_stdout(output):
-            fallback = prepare_data.fetch_solar_parameters('03-enerArk')
-            positive = prepare_data.fetch_solar_parameters('03-enerArk')
+            fallback = prepare_data.fetch_solar_parameters('03-enerArkAgg')
+            positive = prepare_data.fetch_solar_parameters('03-enerArkAgg')
         self.assertEqual(fallback['rated_power_kw'], 100.0)
         self.assertEqual(positive['rated_power_kw'], 110.0)
         self.assertIn('uporabljam nadomestno moč 100 kW', output.getvalue())

@@ -24,11 +24,6 @@ topic_res = "controllers/IQFleks/Entsoe/energy_prices/no_params/res"
 topic_status = "controllers/IQFleks/Entsoe/energy_prices/no_params/res/status"
 WATCHDOG_INTERVAL_SECONDS = 10
 
-# --- Globalne privzete vrednosti (uporabijo se, če naprava podatka nima) ---
-DEFAULT_CAPACITY_KWH = float(os.getenv("DEFAULT_CAPACITY_KWH", 215))  # nazivna kapaciteta baterije
-DEFAULT_POWER_KW = float(os.getenv("DEFAULT_POWER_KW", 100))          # nazivna moč PCS
-DEFAULT_SOC = float(os.getenv("DEFAULT_SOC", 50))                     # začetni SOC v %
-
 _device_locks = {}
 _locks_guard = threading.Lock()
 _refresh_status = {"successful": [], "unsuccessful": []}
@@ -75,52 +70,15 @@ def get_refresh_status():
         }
 
 
-def to_float(value):
-    """Vrne float ali None, če vrednost ni veljavno število."""
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if math.isnan(number) or math.isinf(number):
-        return None
-    return number
-
-
 def resolve_parameters(name, device_id):
-    """Prebere capacity, power, soc; kar manjka ali je neveljavno, nadomesti s privzetim."""
+    """Prebere capacity (kWh), power (kW) in SOC (0–1) iz ThingsBoarda; brez privzetih vrednosti.
+
+    Če kateri podatek manjka ali je neveljaven, sproži ValueError in naprava se ne obdela.
+    """
     try:
-        raw_capacity, raw_power, raw_soc = request_client.fetch_device_parameters(device_id)
-    except Exception as exc:
-        print(
-            f"NAPAKA pri urni osvežitvi {name!r}: naprava nima vseh veljavnih "
-            f"parametrov za kapaciteto, moč in SOC ({type(exc).__name__}: {exc}). "
-            "Uporabljam privzete vrednosti."
-        )
-        return DEFAULT_CAPACITY_KWH, DEFAULT_POWER_KW, DEFAULT_SOC
-
-    problems = []
-    capacity = to_float(raw_capacity)
-    if capacity is None or capacity <= 0:
-        problems.append(f"total_capacity[kWh]={raw_capacity!r}")
-        capacity = DEFAULT_CAPACITY_KWH
-
-    power = to_float(raw_power)
-    if power is None or power <= 0:
-        problems.append(f"max_charge_power[kW]={raw_power!r}")
-        power = DEFAULT_POWER_KW
-
-    soc = to_float(raw_soc)
-    if soc is None or soc < 0 or soc > 100:
-        problems.append(f"SOC[%]={raw_soc!r}")
-        soc = DEFAULT_SOC
-
-    if problems:
-        print(
-            f"NAPAKA pri urni osvežitvi {name!r}: manjkajoči ali neveljavni "
-            f"parametri: {', '.join(problems)}. Uporabljam privzete vrednosti."
-        )
-
-    return capacity, power, soc
+        return request_client.fetch_device_parameters(device_id)
+    except ValueError as exc:
+        raise ValueError(f"Naprava {name!r} nima veljavnih parametrov: {exc}") from exc
 
 
 def fetch_device_names():
@@ -134,7 +92,7 @@ def fetch_device_names():
                 "SELECT DISTINCT name FROM device "
                 "WHERE name LIKE ANY(%s) AND name LIKE %s "
                 "AND name NOT LIKE %s ORDER BY name",
-                (device_patterns, "%enerArk%", "%controllers%"), #02, Agg, controllers
+                (device_patterns, "%Agg%", "%controllers%"),  # samo Agg naprave izbranih skupin
             )
             return [row[0] for row in cur.fetchall()]
     finally:

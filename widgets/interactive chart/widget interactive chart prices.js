@@ -11,6 +11,123 @@ var FORECAST_CONSUMPTION_KEY = 'forecast_consumption[kW]';
 var FORECAST_CONSUMPTION_LOWER_KEY = 'forecast_consumption_lower[kW]';
 var FORECAST_CONSUMPTION_UPPER_KEY = 'forecast_consumption_upper[kW]';
 
+// Urnik ima tri tipe na enem traku:
+//   polnjenje  – polnjenje s polno močjo (+1)
+//   praznjenje – praznjenje samo do porabe objekta (poraba − sonce), brez izvoza
+//   omrezje    – praznjenje s polno močjo; višek nad porabo gre v omrežje (−1)
+var SCHEDULE_TYPES = ['polnjenje', 'praznjenje', 'omrezje'];
+var TYPE_COLORS = { polnjenje: '#2e7d32', praznjenje: '#ef6c00', omrezje: '#c62828' };
+var TYPE_ICONS = { polnjenje: '🟢', praznjenje: '🟠', omrezje: '🔴' };
+var TYPE_NAMES = { polnjenje: 'Polnjenje', praznjenje: 'Praznjenje (poraba)', omrezje: 'Praznjenje v omrežje' };
+var EXPORT_TOLERANCE_KW = 0.5;
+
+// Vrednost 15-minutnega intervala, ki vsebuje t; starejša od maxAge ne velja.
+function slotValue(values, t, maxAge) {
+    var points = validTelemetryPoints(values);
+    maxAge = maxAge || SOC_INTERVAL_MS;
+    var low = 0, high = points.length - 1, found = -1;
+    while (low <= high) {
+        var middle = (low + high) >> 1;
+        if (points[middle][0] <= t) { found = middle; low = middle + 1; } else high = middle - 1;
+    }
+    return found >= 0 && t - points[found][0] < maxAge ? points[found][1] : null;
+}
+
+// Neto poraba objekta (poraba − sonce) v kW, s predznakom: negativna = višek sonca.
+// Če napovedi sonca ni, jo izpeljemo iz napovedi omrežja: omrežje − samodejni urnik × moč.
+function netLoadAt(model, t) {
+    model = model || {};
+    var load = slotValue(model.load, t), solar = slotValue(model.solar, t);
+    if (load !== null && solar !== null) return load - solar;
+    var grid = slotValue(model.grid, t), auto = slotValue(model.original, t), power = valueAtOrBefore(model.power, t);
+    if (grid !== null && power > 0) return grid - (auto || 0) * power;
+    return load !== null ? Math.max(0, load) : null;
+}
+
+// Delež moči (−1 … 1) za tip intervala ob času t.
+function actionForType(type, t, model) {
+    if (type === 'polnjenje') return 1;
+    if (type === 'omrezje') return -1;
+    if (type !== 'praznjenje') return 0;
+    var power = valueAtOrBefore(model && model.power, t), net = netLoadAt(model, t);
+    if (!(power > 0) || net === null) return 0;
+    // Baterija pokrije samo neto porabo; višek sonca je ne potrebuje.
+    return -Math.min(1, Math.max(0, net) / power);
+}
+
+// Tip vrednosti urnika: pozitivno = polnjenje; negativno z izvozom = omrežje, sicer praznjenje.
+function classifyAction(value, t, model) {
+    value = Number(value);
+    if (!isFinite(value) || Math.abs(value) < 1e-6) return null;
+    if (value > 0) return 'polnjenje';
+    var power = valueAtOrBefore(model && model.power, t), net = netLoadAt(model, t);
+    if (power > 0 && net !== null) {
+        var tolerance = Math.max(EXPORT_TOLERANCE_KW, power * 0.02);
+        return -value * power > Math.max(0, net) + tolerance ? 'omrezje' : 'praznjenje';
+    }
+    return value <= -0.999 ? 'omrezje' : 'praznjenje';
+}
+
+// Vrednost urnika za interval ob času t. Če je tip enak samodejnemu urniku,
+// ohranimo izračunano vrednost algoritma (npr. delno polnjenje iz sonca).
+function scheduleValueAt(t, active, original, model) {
+    if (!active) return 0;
+    var previous = slotValue(original, t);
+    if (previous !== null && classifyAction(previous, t, model) === active.type) return previous;
+    return actionForType(active.type, t, model);
+}
+
+function intervalAt(intervals, t) {
+    return (intervals || []).find(function (iv) {
+        var from = iv.xMin !== undefined ? iv.xMin : iv.from, to = iv.xMax !== undefined ? iv.xMax : iv.to;
+        return from <= t && t < to;
+    }) || null;
+}
+
+// Dobiček = prihodek izvoza baterije v omrežje − strošek energije iz omrežja za polnjenje.
+// Cena je v EUR/MWh. Baterija je omejena s SOC (če sta znana začetni SOC in kapaciteta).
+function calculateProfit(from, to, intervals, model) {
+    model = model || {};
+    var result = { revenue: 0, cost: 0, total: 0, covered: 0, exportedKwh: 0, chargedKwh: 0, missing: { power: 0, forecast: 0, price: 0 } };
+    if (!(to > from)) return result;
+    var capacity = valueAtOrBefore(model.capacity, from);
+    var energy = capacity > 0 && isFinite(model.socStart) ? capacity * model.socStart / 100 : null;
+    for (var t = Math.floor(from / SOC_INTERVAL_MS) * SOC_INTERVAL_MS; t < to; t += SOC_INTERVAL_MS) {
+        var start = Math.max(from, t), span = Math.min(to, t + SOC_INTERVAL_MS) - start;
+        if (span <= 0) continue;
+        var hours = span / 3600000;
+        var power = valueAtOrBefore(model.power, t), net = netLoadAt(model, t);
+        var price = slotValue(model.price, t, 3600000);
+        if (!(power > 0)) result.missing.power++;
+        if (net === null) result.missing.forecast++;
+        if (price === null) result.missing.price++;
+        if (!(power > 0) || net === null || price === null) continue;
+        var battery = scheduleValueAt(t, intervalAt(intervals, t), model.original, model) * power;
+        if (energy !== null) {
+            var low = capacity * valueOr(model.minSoc, t, 0) / 100, high = capacity * valueOr(model.maxSoc, t, 100) / 100;
+            var next = energy + battery * hours;
+            if (next > high) battery = Math.max(0, (high - energy) / hours);
+            else if (next < low) battery = Math.min(0, (low - energy) / hours);
+            energy += battery * hours;
+        }
+        var grid = net + battery;
+        var exported = battery < 0 ? Math.min(-battery, Math.max(0, -grid)) : 0;
+        var imported = battery > 0 ? Math.min(battery, Math.max(0, grid)) : 0;
+        result.revenue += exported * hours * price / 1000;
+        result.cost += imported * hours * price / 1000;
+        result.exportedKwh += exported * hours;
+        result.chargedKwh += imported * hours;
+        result.covered += span;
+    }
+    result.total = result.revenue - result.cost;
+    return result;
+}
+
+function valueOr(values, t, fallback) {
+    var v = valueAtOrBefore(values, t);
+    return v === null ? fallback : v;
+}
+
 function consumptionForecastRole(key) {
     if (telemetryMatches(key, [FORECAST_CONSUMPTION_LOWER_KEY])) return 'lower';
     if (telemetryMatches(key, [FORECAST_CONSUMPTION_UPPER_KEY])) return 'upper';
@@ -134,7 +251,7 @@ function canonicalSchedule(items) {
 }
 
 // Enaka oblika kot vhodni schedule_auto: [Unix čas v ms, -1 / 0 / 1].
-function encodeManualSchedule(intervals, original, timeWindow) {
+function encodeManualSchedule(intervals, original, timeWindow, model) {
     var source = validTelemetryPoints(original);
     var from = source.length ? source[0][0] : Number(timeWindow && timeWindow.minTime);
     var to = source.length ? source[source.length - 1][0] + SOC_INTERVAL_MS : Number(timeWindow && timeWindow.maxTime);
@@ -149,7 +266,8 @@ function encodeManualSchedule(intervals, original, timeWindow) {
     intervals.forEach(function (iv) { timestamps.add(iv.from); timestamps.add(iv.to); });
     return Array.from(timestamps).sort(function (a, b) { return a - b; }).map(function (ts) {
         var active = intervals.find(function (iv) { return iv.from <= ts && ts < iv.to; });
-        return [ts, active ? (active.type === 'polnjenje' ? 1 : -1) : 0];
+        var value = scheduleValueAt(ts, active, original, Object.assign({ original: original }, model || {}));
+        return [ts, Math.round(value * 1000) / 1000];
     });
 }
 
@@ -162,7 +280,21 @@ function telemetryMatches(key, names) {
     });
 }
 
+// Razvrščene točke se shranijo za vsako tabelo posebej; ob spremembi dolžine ali zadnje točke se izračunajo znova.
+// Velike serije (npr. moč na 10 s) se tako ne razvrščajo ob vsakem izrisu.
+var TELEMETRY_POINTS_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
 function validTelemetryPoints(values) {
+    if (!values || !values.length) return [];
+    var lastPoint = values[values.length - 1];
+    var stamp = values.length + ':' + (lastPoint ? lastPoint[0] + '/' + lastPoint[1] : '');
+    var cached = TELEMETRY_POINTS_CACHE && TELEMETRY_POINTS_CACHE.get(values);
+    if (cached && cached.stamp === stamp) return cached.points;
+    var points = computeValidTelemetryPoints(values);
+    if (TELEMETRY_POINTS_CACHE) TELEMETRY_POINTS_CACHE.set(values, { stamp: stamp, points: points });
+    return points;
+}
+
+function computeValidTelemetryPoints(values) {
     return (values || []).filter(function (p) {
         return p && p[0] != null && p[1] != null && String(p[1]).trim() !== '' &&
             isFinite(Number(p[0])) && isFinite(Number(p[1]));
@@ -209,7 +341,8 @@ function calculateSocForecast(soc, sun, schedule, end, now, scheduleValues, maxD
         var action = valueAtOrBefore(commands, time);
         if (action === null) {
             var active = schedule.find(function (iv) { return iv.xMin <= time && time < iv.xMax; });
-            action = active ? (active.type === 'polnjenje' ? 1 : -1) : 0;
+            action = active ? scheduleValueAt(time, active, model.original,
+                Object.assign({ power: maxDischargePower }, model)) : 0;
         }
         var power = valueAtOrBefore(powers, time), capacity = valueAtOrBefore(capacities, time);
         if (power === null) power = powers[0][1];
@@ -346,7 +479,12 @@ self.onInit = function () {
         '      <button id="zoomIn" type="button" title="Približaj" aria-label="Približaj" style="display:none;">+</button>' +
         '      <button id="zoomReset" type="button" title="Pokaži cel dan" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">Cel dan</button>' +
         '    </span>' +
-        '    <span id="profitCalculator" style="font-size:13px; color:#26384a; margin-left:auto; white-space:nowrap; padding:6px 10px; border-radius:7px; background:#f2f7fc; border:1px solid #dce9f5;">' +
+        '    <span id="typePicker" role="group" aria-label="Tip intervala" style="display:flex; gap:4px; margin-left:8px;">' +
+    '      <button type="button" data-type="polnjenje" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#fff; font-size:12px; cursor:pointer;">🟢 Polnjenje</button>' +
+    '      <button type="button" data-type="praznjenje" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#fff; font-size:12px; cursor:pointer;">🟠 Praznjenje (poraba)</button>' +
+    '      <button type="button" data-type="omrezje" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#fff; font-size:12px; cursor:pointer;">🔴 V omrežje</button>' +
+    '    </span>' +
+    '    <span id="profitCalculator" style="font-size:13px; color:#26384a; margin-left:auto; white-space:nowrap; padding:6px 10px; border-radius:7px; background:#f2f7fc; border:1px solid #dce9f5;">' +
         '      Izmerjeni rezultat: <b id="actualProfit">ni izmerjeno</b> · Napoved: <b id="forecastProfit">–</b><span id="totalProfit"></span>' +
         '    </span>' +
         '    <span id="rangeLabel" style="font-size:12px; color:#555; margin-left:12px;"></span>' +
@@ -374,6 +512,24 @@ self.onInit = function () {
     var zoomOutButton = container.querySelector('#zoomOut');
     var zoomInButton = container.querySelector('#zoomIn');
     var zoomResetButton = container.querySelector('#zoomReset');
+    var typeButtons = Array.prototype.slice.call(container.querySelectorAll('#typePicker button'));
+    var selectedType = 'omrezje';
+    function syncTypeButtons() {
+        typeButtons.forEach(function (button) {
+            var type = button.getAttribute('data-type'), active = type === selectedType;
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            button.style.borderColor = active ? TYPE_COLORS[type] : '#d8e2ee';
+            button.style.boxShadow = active ? '0 0 0 1px ' + TYPE_COLORS[type] : 'none';
+            button.style.fontWeight = active ? '600' : '400';
+        });
+    }
+    typeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            selectedType = button.getAttribute('data-type');
+            syncTypeButtons();
+        });
+    });
+    syncTypeButtons();
     var zoomRange = null;
     var panState = null;
     var baseDay = selectedDayBounds(ctx);
@@ -605,6 +761,22 @@ self.onInit = function () {
         });
     }
 
+    function scheduleModel() {
+        function series(names) { var entry = seriesByName(names); return entry ? entry.data : null; }
+        return {
+            power: series(['battery_model_power[kw]']) || series(['max_charge_discharge_power[kw]', 'max_discharge_power[kw]']),
+            capacity: series(['battery_model_capacity[kwh]']) || series(['battery_rated_capacity[kwh]', 'total_capacity[kwh]']),
+            minSoc: series(['battery_model_min_soc[%]']),
+            maxSoc: series(['battery_model_max_soc[%]']),
+            load: series([FORECAST_CONSUMPTION_KEY]),
+            solar: series(['forecast_solar[kw]']),
+            grid: series(['forecast_grid[kw]']),
+            price: series(['price']),
+            original: series(['schedule_auto'])
+        };
+    }
+    ctx._scheduleModel = scheduleModel;
+
     function formatProfit(value) {
         return value === null || !isFinite(value) ? '–' :
             value.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
@@ -616,21 +788,20 @@ self.onInit = function () {
         var rangeMax = Number(chart.scales.x.max);
         if (!isFinite(rangeMin) || !isFinite(rangeMax) || rangeMax <= rangeMin) return;
 
-        // A forecast is not a measured financial result. Each point is EUR per 15-minute interval.
-        var entry = seriesByName(['forecast_result[eur]']);
-        var points = validTelemetryPoints(entry && entry.data);
-        var from = Math.max(rangeMin, Date.now()), amount = 0, covered = 0;
-        if (!(ctx._scheduleEdited || ctx._scheduleLocalOverride)) {
-            points.forEach(function (p, i) {
-                var end = Math.min(p[0] + SOC_INTERVAL_MS, i + 1 < points.length ? points[i + 1][0] : Infinity);
-                var span = Math.max(0, Math.min(rangeMax, end) - Math.max(from, p[0]));
-                amount += p[1] * span / SOC_INTERVAL_MS;
-                covered += span;
-            });
-        }
+        // Napoved (ne meritev): prihodek izvoza baterije v omrežje − strošek polnjenja iz omrežja.
+        var model = scheduleModel();
+        var from = Math.max(rangeMin, Date.now());
+        var socSeries = chart.data.datasets.find(function (d) { return d._socSeries; });
+        var socSample = socSeries ? telemetryAtTime(socSeries, from) : null;
+        model.socStart = socSample ? socSample.value : NaN;
+        var profit = calculateProfit(from, rangeMax, intervals, model);
         actualProfit.textContent = 'ni izmerjeno';
-        forecastProfit.textContent = covered > 0 ? formatProfit(amount) : '–';
-        totalProfit.textContent = '';
+        forecastProfit.textContent = profit.covered > 0 ? formatProfit(profit.total) : '–';
+        totalProfit.textContent = profit.covered > 0
+            ? ' (izvoz ' + formatProfit(profit.revenue) + ' − polnjenje ' + formatProfit(profit.cost) + ')' : '';
+        forecastProfit.title = profit.covered > 0
+            ? 'V omrežje ' + profit.exportedKwh.toFixed(1) + ' kWh, iz omrežja v baterijo ' + profit.chargedKwh.toFixed(1) + ' kWh'
+            : 'Manjkajo podatki (št. 15-min intervalov): moč ' + profit.missing.power + ', napoved porabe/omrežja ' + profit.missing.forecast + ', cena ' + profit.missing.price;
     }
 
     function updateZoomButtons() {
@@ -828,20 +999,31 @@ self.onInit = function () {
         var min = chart.scales.x.min;
         var measurements = mergeSocMeasurements(soc && soc.data, liveSoc,
             min == null ? -Infinity : Number(min), Math.min(now, end));
-        var points = calculateSocForecast(measurements, sun && sun.data, intervals, end, now,
-            ctx._scheduleEdited || ctx._scheduleLocalOverride ? [] : autoSchedule && autoSchedule.data,
-            maxDischargePower && maxDischargePower.data, totalCapacity && totalCapacity.data, {
-                minSoc: (seriesByName(['battery_model_min_soc[%]']) || {}).data,
-                maxSoc: (seriesByName(['battery_model_max_soc[%]']) || {}).data
-            });
+        // Prihodnost je prejeta napoved SOC (forecasted_soc[%]) iz izračuna na strežniku.
+        var received = data.find(function (d) { return telemetryMatches(d.dataKey, [FORECAST_SOC_KEY]); });
         var socSeries = chart.data.datasets.find(function (d) { return d._socSeries; });
         if (socSeries) {
-            // Lokalni SOC ohrani izmerjeno zgodovino in izračunano prihodnost.
+            // Ena črta: izmerjeni SOC do zdaj, nato napoved. Dokler urnik ni spremenjen, je to prejeta
+            // napoved strežnika; po spremembi urnika lokalni izračun za spremenjeni urnik.
             var measured = measurements
                 .filter(function (p) { return p[0] <= now; })
                 .map(function (p) { return { x: p[0], y: p[1] }; });
-            socSeries.data = measured.concat(points.slice(1));
-            socSeries.stepped = false;
+            var lastMeasured = measured.length ? measured[measured.length - 1].x : -Infinity;
+            var edited = ctx._scheduleEdited || ctx._scheduleLocalOverride;
+            var future;
+            if (edited) {
+                future = calculateSocForecast(measurements, sun && sun.data, intervals, end, now, [],
+                    maxDischargePower && maxDischargePower.data, totalCapacity && totalCapacity.data, scheduleModel())
+                    .slice(1);
+            } else {
+                future = validTelemetryPoints(received && received.data)
+                    .filter(function (p) { return p[0] > Math.max(now, lastMeasured); })
+                    .map(function (p) { return { x: p[0], y: p[1] }; });
+            }
+            socSeries.label = edited ? 'SOC (lokalna napoved)' : 'SOC';
+            socSeries.data = measured.concat(future);
+            // Stopničasto kot napoved omrežja.
+            socSeries.stepped = 'before';
             socSeries.tension = 0;
             socSeries.borderDash = [];
             socSeries.yAxisID = 'yPercent';
@@ -885,7 +1067,7 @@ self.onInit = function () {
         }
         var snapshot = canonicalSchedule(intervals);
         var source = (ctx.data || []).find(function (d) { return telemetryMatches(d.dataKey, ['schedule_auto']); });
-        var schedule = encodeManualSchedule(snapshot, source && source.data, ctx.timeWindow);
+        var schedule = encodeManualSchedule(snapshot, source && source.data, ctx.timeWindow, scheduleModel());
         if (!schedule.length) {
             saveStatus.textContent = 'Napaka: časovno obdobje urnika ni določeno.';
             return;
@@ -949,22 +1131,21 @@ self.onInit = function () {
     var STEP_MS = 15 * 60 * 1000;
     var COLORS = {
         polnjenje:  { bg: 'rgba(76, 175, 80, 0.35)',  border: 'rgba(76, 175, 80, 0.95)' },
-        praznjenje: { bg: 'rgba(244, 67, 54, 0.35)',  border: 'rgba(244, 67, 54, 0.95)' }
+        praznjenje: { bg: 'rgba(255, 152, 0, 0.35)',  border: 'rgba(239, 108, 0, 0.95)' },
+        omrezje:    { bg: 'rgba(244, 67, 54, 0.35)',  border: 'rgba(198, 40, 40, 0.95)' }
     };
 
     // ========== TRACK LAYOUT ==========
-    var LANE_H = 34, LANE_GAP = 6, PAD_TOP = 8;
-    function laneRect(type) {
-        var y0 = (type === 'polnjenje') ? PAD_TOP : PAD_TOP + LANE_H + LANE_GAP;
-        return { y0: y0, y1: y0 + LANE_H };
+    var LANE_H = 44, PAD_TOP = 8;
+    // En skupni trak za vse tipe; intervali se ne prekrivajo.
+    function laneRect() {
+        return { y0: PAD_TOP, y1: PAD_TOP + LANE_H };
     }
-    // Kateremu "lanu" pripada dana y-koordinata (z malo tolerance med lanoma)
+    // Na traku riše izbrani tip iz orodne vrstice.
     function typeAtY(yPixel) {
-        var top = laneRect('polnjenje');
-        var bot = laneRect('praznjenje');
-        var mid = (top.y1 + bot.y0) / 2;
-        if (yPixel < PAD_TOP - 4 || yPixel > bot.y1 + 4) return null;
-        return (yPixel < mid) ? 'polnjenje' : 'praznjenje';
+        var lane = laneRect();
+        if (yPixel < lane.y0 - 4 || yPixel > lane.y1 + 4) return null;
+        return selectedType;
     }
 
     // ========== HELPERS ==========
@@ -1072,21 +1253,19 @@ self.onInit = function () {
         trackCtx.setLineDash([]);
 
         // ozadja vrstic + oznake v levem robu
-        ['polnjenje', 'praznjenje'].forEach(function (type) {
-            var lane = laneRect(type);
+        (function () {
+            var lane = laneRect();
             trackCtx.fillStyle = '#fafafa';
             trackCtx.strokeStyle = '#e0e0e0';
             roundRect(trackCtx, left, lane.y0, right - left, lane.y1 - lane.y0, 4);
             trackCtx.fill();
             trackCtx.stroke();
-
-            trackCtx.fillStyle = type === 'polnjenje' ? '#2e7d32' : '#b71c1c';
+            trackCtx.fillStyle = '#31506e';
             trackCtx.font = '11px sans-serif';
             trackCtx.textAlign = 'right';
             trackCtx.textBaseline = 'middle';
-            var label = type === 'polnjenje' ? '🟢 Polnjenje' : '🔴 Praznjenje';
-            trackCtx.fillText(label, Math.max(6, left - 6), (lane.y0 + lane.y1) / 2);
-        });
+            trackCtx.fillText('Urnik', Math.max(6, left - 6), (lane.y0 + lane.y1) / 2);
+        })();
         trackCtx.textAlign = 'left';
 
         function drawBlock(iv, dashed) {
@@ -1130,13 +1309,12 @@ self.onInit = function () {
         intervals = [];
         idCounter = 0;
         var currentType = null, currentStart = null;
+        var model = scheduleModel();
 
         for (var i = 0; i < scheduleData.length; i++) {
             var ts = scheduleData[i][0];
             var val = Number(scheduleData[i][1]);
-            var type = null;
-            if (val > 0) type = 'polnjenje';
-            else if (val < 0) type = 'praznjenje';
+            var type = classifyAction(val, ts, model);
 
             if (type !== currentType) {
                 if (currentType !== null && currentStart !== null) {
@@ -1156,16 +1334,25 @@ self.onInit = function () {
     self.ctx.loadIntervalsFromSchedule = loadIntervalsFromSchedule;
 
     // ========== HIT TESTING (na traku, upošteva tudi lano/y) ==========
+    // Blok pod miško ima prednost: rob je največ četrtina njegove širine, sicer se blok premakne.
+    // Zunaj blokov se prime najbližji rob (do polovice EDGE_PX).
     function findEdgeAtPixel(xPixel, yPixel) {
-        var best = null, bestDist = EDGE_PX;
+        var lane = laneRect();
+        if (yPixel < lane.y0 - 4 || yPixel > lane.y1 + 4) return null;
+        var inside = findIntervalAtPixel(xPixel, yPixel);
+        if (inside) {
+            var minPx = chart.scales.x.getPixelForValue(inside.xMin);
+            var maxPx = chart.scales.x.getPixelForValue(inside.xMax);
+            var zone = Math.min(EDGE_PX, Math.max(2, (maxPx - minPx) / 4));
+            if (xPixel - minPx <= zone) return { interval: inside, edge: 'min' };
+            if (maxPx - xPixel <= zone) return { interval: inside, edge: 'max' };
+            return null;
+        }
+        var best = null, bestDist = EDGE_PX / 2;
         for (var i = 0; i < intervals.length; i++) {
             var iv = intervals[i];
-            var lane = laneRect(iv.type);
-            if (yPixel < lane.y0 - 4 || yPixel > lane.y1 + 4) continue;
-            var minPx = chart.scales.x.getPixelForValue(iv.xMin);
-            var maxPx = chart.scales.x.getPixelForValue(iv.xMax);
-            var dMin = Math.abs(xPixel - minPx);
-            var dMax = Math.abs(xPixel - maxPx);
+            var dMin = Math.abs(xPixel - chart.scales.x.getPixelForValue(iv.xMin));
+            var dMax = Math.abs(xPixel - chart.scales.x.getPixelForValue(iv.xMax));
             if (dMin <= bestDist) { bestDist = dMin; best = { interval: iv, edge: 'min' }; }
             if (dMax <= bestDist) { bestDist = dMax; best = { interval: iv, edge: 'max' }; }
         }
@@ -1254,7 +1441,7 @@ self.onInit = function () {
         dragTooltip.style.top  = (e.clientY - wrapRect.top - 30) + 'px';
         var text = formatTime(fromTs) + ' – ' + formatTime(toTs) + ' (' + formatDuration(fromTs, toTs) + ')';
         dragTooltip.textContent = text;
-        rangeLabel.textContent = (type === 'polnjenje' ? '🟢 ' : '🔴 ') + text;
+        rangeLabel.textContent = (TYPE_ICONS[type] || '') + ' ' + (TYPE_NAMES[type] || '') + ': ' + text;
     }
 
     function updateCreateDraft(e) {
@@ -1420,7 +1607,7 @@ self.onDataUpdated = function () {
         var isIntervalForecast = !!forecastRole || telemetryMatches(dataKey,
             ['forecast_solar[kw]', 'forecast_battery[kw]', 'forecast_grid[kw]']);
         var isStepped = !!forecastRole || telemetryMatches(dataKey, STEPPED_DATA_KEYS);
-        if (isHiddenDataKey(dataKey)) continue;
+        if (isHiddenDataKey(dataKey) || isForecastSoc) continue;
         var values = ctx.data[i].data || [];
         var seriesData = values.map(function (point) {
             return { x: Number(point[0]), y: point[1] == null || point[1] === '' ? null : Number(point[1]) };
@@ -1446,7 +1633,7 @@ self.onDataUpdated = function () {
         var forecastLabels = { mean: 'Napoved porabe', lower: 'Spodnja meja porabe', upper: 'Zgornja meja porabe' };
         var color = forecastRole ? CONSUMPTION_FORECAST_COLOR : (dataKey ? dataKey.color : '#999');
         var label = forecastRole ? forecastLabels[forecastRole] :
-            (isSoc ? 'SOC (lokalna napoved)' :
+            (isSoc ? 'SOC' :
                 (isForecastSoc ? 'SOC napoved (prejeta)' :
                     (dataKey ? (dataKey.label || dataKey.name) : ('ds' + i))));
         var energyLabels = {'forecast_solar[kw]': 'Sončna napoved [kW]', 'forecast_battery[kw]': 'Hranilnik: + polnjenje [kW]', 'forecast_grid[kw]': 'Omrežje: + nakup / − prodaja [kW]', 'power_active_total[kw]': 'Sončna proizvodnja [kW]'};

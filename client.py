@@ -296,9 +296,9 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     lng = payload.get("longitude", 14.5058)
     from_time = payload.get("start_time", def_time)
     soc = payload.get("soc", 0)
-    min_soc = payload.get("min_soc", 0)
+    min_soc = payload.get("min_soc", 0.05)
     max_soc = payload.get("max_soc", 1)
-    next_day = payload.get("next_day", False)
+    next_day = payload.get("next_day", True)
     use_sun_data = payload.get("use_sun_data", True)
     sun_factor = payload.get("sun_factor", 1.2)
     power_factor = payload.get("power_factor", 1)
@@ -414,9 +414,11 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         ],
     }
 
-    result['energy_balance'] = energy_balance
-    result['solar_device'] = solar_device
-    result['dry_run'] = dry_run
+    # MQTT odgovor vsebuje samo success, unique_id in data.
+    # Bilanca gre v ThingsBoard kot telemetrija forecast_*.
+    # result['energy_balance'] = energy_balance
+    # result['solar_device'] = solar_device
+    # result['dry_run'] = dry_run
     telemetry = to_data_points(publish_data) + soc_forecast + balance_data_points(energy_balance)
     if energy_balance:
         telemetry.append({"ts": convert_timestamp(start), "values": {
@@ -427,6 +429,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         }})
     if dry_run:
         result['telemetry'] = telemetry
+        result['energy_balance'] = energy_balance  # samo za teste (dry_run)
     if not dry_run:
         progress("Predajam urnik SQL zapisovalniku ...")
         save_result(device_id, database_data)
@@ -442,7 +445,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
 
 def fetch_device_parameters(device_id):
     """Vrne kapaciteto (kWh), moč (kW) in SOC kot delež 0–1."""
-    keys = ("max_available_charge_power[kW]", "max_charge_discharge_power[kW]", "SOC[%]")
+    keys = ("total_capacity[kWh]", "available_charge_power[kW]", "SOC[%]")
     conn = psycopg2.connect(**DB_CONFIG)
     try:
         with conn.cursor() as cur:
