@@ -8,3 +8,4 @@ filelock
 requests
 tzdata
 plotly
+psycopg2-binary
