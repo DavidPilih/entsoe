@@ -4,6 +4,7 @@ import pandas as pd
 from api_client import scrap_data, get_sun_forecast
 import thingsboard_send_data
 from config import price_cache_path
+from prepare_data import solar_percentages
 
 ASSET_ID = "62720200-a29d-11f1-b7f5-15bc125d53d2"
 # Cene za jutri so objavljene okoli 13:00, pred 12:00 jih nikoli ni.
@@ -47,21 +48,13 @@ def get_sun_data_points(price_points, start, end, lat, lng):
     if not price_points:
         return []
 
-    # Tudi naslednja polnoč: obsevanje je povprečje predhodne ure.
+    # Napoved do `end` (naslednja polnoč), ker je obsevanje povprečje predhodne ure.
     forecast = get_sun_forecast(
         lat, lng, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")
     )
-    hour_starts = pd.to_datetime(forecast["time"]) - pd.Timedelta(hours=1)
-    radiation = pd.to_numeric(forecast["shortwave_radiation"], errors="coerce")
-    hourly = pd.Series(radiation.to_numpy(), index=hour_starts)
     timestamps = pd.to_datetime([point["ts"] for point in price_points], unit="ms", utc=True)
-    local_hours = timestamps.tz_convert("Europe/Ljubljana").tz_localize(None).floor("h")
-    values = hourly.reindex(local_hours)
-    if values.isna().any():
-        raise ValueError("Sončna napoved ne vsebuje obsevanja za vse časovne žige cen.")
-
-    # Enaka ocena kot v prepare_data.py: 1000 W/m² = 100 %.
-    percentages = (values.clip(lower=0, upper=1000) / 1000 * 100).round().astype(int)
+    local_times = timestamps.tz_convert("Europe/Ljubljana").tz_localize(None)
+    percentages = solar_percentages(forecast, local_times)
     return [
         {"ts": point["ts"], "values": {"sun_percent": int(percent)}}
         for point, percent in zip(price_points, percentages)

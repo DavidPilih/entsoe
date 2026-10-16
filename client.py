@@ -192,73 +192,91 @@ def format_schedule_point(timestamp, value, power):
     }
 
 
+REQUEST_DEFAULTS = {
+    "minimum_profit": 0.8,
+    "latitude": 46.0569,
+    "longitude": 14.5058,
+    "soc": 0,
+    "min_soc": 0.05,
+    "max_soc": 1,
+    "next_day": True,
+    "use_sun_data": True,
+    "power_factor": 1,
+    "margin": 0.1,
+    "use_regime": False,
+    "use_consumption": True,
+}
+
+
+def parse_request(payload):
+    """Zahtevek + privzete vrednosti; date/start_time privzeto naslednji 15-min interval."""
+    if not isinstance(payload, dict):
+        raise ValueError("Zahtevek mora biti slovar.")
+    missing = [key for key in ("capacity", "power", "unique_id") if key not in payload]
+    if missing:
+        raise ValueError(f"Manjkajoči podatki: {', '.join(missing)}.")
+    now = pd.Timestamp.now(tz="UTC").ceil("15min").tz_convert("Europe/Ljubljana")
+    req = {**REQUEST_DEFAULTS, "date": now.strftime("%Y-%m-%d"),
+           "start_time": now.strftime("%H:%M"), **payload}
+    # power_factor določa največjo moč polnjenja in praznjenja.
+    req["power"] = req["power"] * req["power_factor"]
+    return req
+
+
+def plan_periods(day, start, end, manual_days, next_day):
+    """Obdobja izračuna: brez ročnega urnika eno obdobje, sicer vsak dan posebej."""
+    if not manual_days:
+        return [(start, end, next_day)] if start < end else []
+    periods = []
+    for current in pd.date_range(day, end, freq="D", inclusive="left"):
+        day_end = current + pd.DateOffset(days=1)
+        if day_end > start:
+            periods.append((max(start, current), day_end, False))
+    return periods
+
+
+def build_telemetry(auto_data, soc_forecast, energy_balance, start, req):
+    telemetry = to_data_points(auto_data) + soc_forecast + balance_data_points(energy_balance)
+    if energy_balance:
+        telemetry.append({"ts": to_ms(start), "values": {
+            "battery_model_power[kW]": float(req["power"]),
+            "battery_model_capacity[kWh]": float(req["capacity"]),
+            "battery_model_min_soc[%]": float(req["min_soc"]) * 100,
+            "battery_model_max_soc[%]": float(req["max_soc"]) * 100,
+        }})
+    return telemetry
+
+
 def process_request(payload, *, dry_run=False, manual_end=None):
     started = time.perf_counter()
     def progress(message):
         print(f"[client +{time.perf_counter() - started:.2f}s] {message}", flush=True)
 
     progress("Začetek obdelave zahtevka.")
-    if not isinstance(payload, dict):
-        raise ValueError("Zahtevek mora biti slovar.")
-    unique_id = payload.get("unique_id")
-    required = ["capacity", "power", "unique_id"]
-    missing = [key for key in required if key not in payload]
-
-    if missing:
-        raise ValueError(f"Manjkajoči podatki: {', '.join(missing)}.")
-
-
-    device_id = None
-    now = pd.Timestamp.now(tz="UTC").ceil("15min").tz_convert("Europe/Ljubljana")
-    def_date = now.strftime("%Y-%m-%d")
-    def_time = now.strftime("%H:%M")
-
-
-    capacity = payload["capacity"]
-    power = payload["power"]
-    minimum_profit = payload.get("minimum_profit", 0.8)
-    date = payload.get("date", def_date)
-    lat = payload.get("latitude", 46.0569)
-    lng = payload.get("longitude", 14.5058)
-    from_time = payload.get("start_time", def_time)
-    soc = payload.get("soc", 0)
-    min_soc = payload.get("min_soc", 0.05)
-    max_soc = payload.get("max_soc", 1)
-    next_day = payload.get("next_day", True)
-    use_sun_data = payload.get("use_sun_data", True)
-    power_factor = payload.get("power_factor", 1)
-    margin = payload.get("margin", 0.1)
-    use_regime = payload.get("use_regime", False)
-    # power_factor določa največjo moč polnjenja in praznjenja.
-    power *= power_factor
-    use_consumption = payload.get('use_consumption', True)
-
+    req = parse_request(payload)
+    unique_id = req["unique_id"]
+    soc, min_soc, max_soc = req["soc"], req["min_soc"], req["max_soc"]
     print(
         f"Začetni podatki [{unique_id}]: "
-        f"capacity={capacity} kWh, power={power} kW (power_factor={power_factor}), "
+        f"capacity={req['capacity']} kWh, power={req['power']} kW (power_factor={req['power_factor']}), "
         f"soc={soc}, min_soc={min_soc}, max_soc={max_soc} (SOC v območju 0–1), "
-        f"date={date}, start_time={from_time}, next_day={next_day}, "
-        f"latitude={lat}, longitude={lng}, minimum_profit={minimum_profit}, "
-        f"margin={margin}, use_consumption={use_consumption}, "
-        f"use_sun_data={use_sun_data}, use_regime={use_regime}"
+        f"date={req['date']}, start_time={req['start_time']}, next_day={req['next_day']}, "
+        f"latitude={req['latitude']}, longitude={req['longitude']}, minimum_profit={req['minimum_profit']}, "
+        f"margin={req['margin']}, use_consumption={req['use_consumption']}, "
+        f"use_sun_data={req['use_sun_data']}, use_regime={req['use_regime']}"
     )
 
-    selected_regimes = {}
-    if use_regime:
-        device_id = fetch_device_id(unique_id)
-        device_regimes = fetch_device_regimes(device_id)
-        selected_regimes = selected_device_regimes(device_regimes, next_day)
+    progress("Iščem ID hranilnika ...")
+    device_id = fetch_device_id(unique_id)
+    progress("ID hranilnika najden.")
+    if req["use_regime"]:
+        # Režimi se zaenkrat samo preberejo (napaka, če atributa ni); v izračunu se še ne uporabljajo.
+        selected_device_regimes(fetch_device_regimes(device_id), req["next_day"])
 
-    print(f"Začenjam zahtevek: {unique_id}")
-
-    if device_id is None:
-        progress("Iščem ID hranilnika ...")
-        device_id = fetch_device_id(unique_id)
-        progress("ID hranilnika najden.")
-    day = pd.Timestamp(date, tz="Europe/Ljubljana").normalize()
-    start = pd.Timestamp(f"{day.strftime('%Y-%m-%d')} {from_time}", tz="Europe/Ljubljana")
+    day = pd.Timestamp(req["date"], tz="Europe/Ljubljana").normalize()
+    start = pd.Timestamp(f"{day.strftime('%Y-%m-%d')} {req['start_time']}", tz="Europe/Ljubljana")
     start = start.tz_convert("UTC").ceil("15min").tz_convert("Europe/Ljubljana")
-    end = day + pd.DateOffset(days=2 if next_day else 1)
+    end = day + pd.DateOffset(days=2 if req["next_day"] else 1)
     if manual_end is not None:
         end = max(end, pd.Timestamp(manual_end))
     progress("Berem ročni urnik ...")
@@ -268,23 +286,10 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         pd.Timestamp(ts, unit="ms", tz="UTC").tz_convert("Europe/Ljubljana").date()
         for ts in manual
     }
+    periods = plan_periods(day, start, end, manual_days, req["next_day"])
 
-    if manual_days:
-        periods = []
-
-        for current in pd.date_range(day, end, freq="D", inclusive="left"):
-            konec_dneva = current + pd.DateOffset(days=1)
-
-            if konec_dneva > start:
-                zacetek_obdobja = max(start, current)
-                periods.append((zacetek_obdobja, konec_dneva, False))
-
-    else:
-        periods = [(start, end, next_day)] if start < end else []
-
-    database_data = []
-    response_data = []
-    publish_data = []
+    auto_data = []       # samodejni urnik: v bazo in v TB (schedule_auto)
+    response_data = []   # vse točke za MQTT odgovor (tudi dnevi z ročnim urnikom)
     energy_balance = []
     soc_forecast = [{
         "ts": to_ms(start),
@@ -294,12 +299,12 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         is_manual = period_start.date() in manual_days
         progress(f"Pripravljam obdobje {period_start}–{period_end} ...")
         calculation, calculated = main(
-            capacity, power, minimum_profit, period_start.strftime("%Y-%m-%d"),
-            lat, lng, period_start.strftime("%H:%M"), soc, include_next_day,
-            use_sun_data=use_sun_data, margin=margin,
+            req["capacity"], req["power"], req["minimum_profit"], period_start.strftime("%Y-%m-%d"),
+            req["latitude"], req["longitude"], period_start.strftime("%H:%M"), soc, include_next_day,
+            use_sun_data=req["use_sun_data"], margin=req["margin"],
             min_soc=min_soc, max_soc=max_soc,
-            use_consumption=use_consumption, unique_id=unique_id,
-            graph_parameters={"power_factor": power_factor, "use_regime": use_regime},
+            use_consumption=req["use_consumption"], unique_id=unique_id,
+            graph_parameters={"power_factor": req["power_factor"], "use_regime": req["use_regime"]},
             manual_schedule=manual if is_manual else None, render_graph=not dry_run,
         )
         progress(f"Obdobje izračunano ({len(calculated)} intervalov).")
@@ -309,10 +314,10 @@ def process_request(payload, *, dry_run=False, manual_end=None):
              if start_ms <= to_ms(item["timestamp"]) < end_ms),
             key=lambda item: to_ms(item["timestamp"]),
         )
-        # Manual commands retain ownership: never overwrite them or publish auto commands for that day.
+        # Ročni ukazi imajo prednost: za tak dan samodejnega urnika ne shranimo in ne objavimo.
         if not is_manual:
-            database_data.extend(calculated)
-            publish_data.extend(calculated)
+            auto_data.extend(calculated)
+        response_data.extend(calculated)
         balance = [item for item in calculation["energy_balance"]
                    if start_ms <= to_ms(item["time"]) < end_ms]
         energy_balance.extend(balance)
@@ -322,34 +327,21 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         } for item in balance)
         if balance:
             soc = balance[-1]["soc"]
-        response_data.extend(calculated)
 
+    # MQTT odgovor vsebuje samo success, unique_id in data; bilanca gre v TB kot forecast_*.
     result = {
         "success": True,
         "unique_id": unique_id,
-        "data": [
-            format_schedule_point(
-                to_ms(item["timestamp"]), item["value"], power
-            )
-            for item in response_data
-        ],
+        "data": [format_schedule_point(to_ms(item["timestamp"]), item["value"], req["power"])
+                 for item in response_data],
     }
-
-    # MQTT odgovor vsebuje samo success, unique_id in data; bilanca gre v TB kot forecast_*.
-    telemetry = to_data_points(publish_data) + soc_forecast + balance_data_points(energy_balance)
-    if energy_balance:
-        telemetry.append({"ts": to_ms(start), "values": {
-            "battery_model_power[kW]": float(power),
-            "battery_model_capacity[kWh]": float(capacity),
-            "battery_model_min_soc[%]": float(min_soc) * 100,
-            "battery_model_max_soc[%]": float(max_soc) * 100,
-        }})
+    telemetry = build_telemetry(auto_data, soc_forecast, energy_balance, start, req)
     if dry_run:
         result['telemetry'] = telemetry
         result['energy_balance'] = energy_balance  # samo za teste (dry_run)
-    if not dry_run:
+    else:
         progress("Predajam urnik SQL zapisovalniku ...")
-        save_result(device_id, database_data)
+        save_result(device_id, auto_data)
         progress("SQL korak končan.")
         if telemetry:
             progress(f"Pošiljam {len(telemetry)} telemetrijskih točk v ThingsBoard ...")

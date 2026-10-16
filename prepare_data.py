@@ -115,109 +115,122 @@ def load_price_data(filename: str, start: pd.Timestamp, end: pd.Timestamp) -> Li
     return [(row["time"], float(row["price"])) for _, row in df.iterrows()]
 
 
-def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, include_next_day: bool = True, use_sun_data: bool = False, *, margin: float, sun_factor: float = 1.2, min_soc: float = 0, max_soc: float = 1, use_consumption=False, unique_id=None, graph_parameters=None, manual_schedule=None, render_graph=True):
-    started = time.perf_counter()
-    def progress(message):
-        print(f"[prepare_data +{time.perf_counter() - started:.2f}s] {message}", flush=True)
-
-    progress("Preverjam vhodne podatke ...")
+def validate_inputs(capacity, power, minimum_profit, soc, min_soc, max_soc,
+                    margin, use_sun_data, use_consumption):
+    """Preveri vhodne podatke in vrne številke kot float (soc omejen na [min_soc, max_soc])."""
     if not isinstance(use_consumption, bool):
         raise ValueError('use_consumption mora biti boolean.')
-
     if isinstance(margin, bool) or not isinstance(margin, (int, float)) or not 0 <= margin <= 1:
         raise ValueError("margin mora biti število med 0 in 1 (0.1 = 10 %).")
     if not isinstance(use_sun_data, bool):
         raise ValueError("use_sun_data mora biti boolean.")
-
     if isinstance(min_soc, bool) or isinstance(max_soc, bool):
         raise ValueError("min_soc in max_soc morata biti števili med 0 in 1.")
 
-    capacity = float(capacity)
-    power = float(power)
-    minimum_profit = float(minimum_profit)
-    soc = float(soc)
-    min_soc = float(min_soc)
-    max_soc = float(max_soc)
-
-    if not all(math.isfinite(value) for value in (capacity, power, minimum_profit, soc, min_soc, max_soc)):
+    values = [float(v) for v in (capacity, power, minimum_profit, soc, min_soc, max_soc)]
+    capacity, power, minimum_profit, soc, min_soc, max_soc = values
+    if not all(math.isfinite(value) for value in values):
         raise ValueError("Številčni parametri morajo biti končne vrednosti.")
     if capacity <= 0 or power <= 0 or not 0 <= soc <= 1:
         raise ValueError("Kapaciteta in moč morata biti pozitivni, SOC pa med 0 in 1.")
     if not 0 <= min_soc <= max_soc <= 1:
         raise ValueError("Veljati mora 0 <= min_soc <= max_soc <= 1.")
     soc = min(max(soc, min_soc), max_soc)
-    intervals_needed = capacity / power * 4
-    initial_position = intervals_needed * soc
+    return capacity, power, minimum_profit, soc, min_soc, max_soc
 
-    from_hour, from_minute = from_time.split(":")
-    from_t = int(from_hour) * 4 + int(from_minute) // 15
 
-    now = pd.Timestamp(date, tz="Europe/Ljubljana")
-
-    start = now + pd.Timedelta(days=0)
-    end = now + pd.DateOffset(days=1)
-
-    tomorrow_start = now + pd.DateOffset(days=1)
-    tomorrow_end = now + pd.DateOffset(days=2)
-
-    filename = price_cache_path(start)
-
-    filename_tomorrow = price_cache_path(tomorrow_start)
+def load_prices(day, include_next_day, progress):
+    """Vrne (cene, število današnjih intervalov, ali so jutrišnje cene)."""
+    tomorrow = day + pd.DateOffset(days=1)
     progress("Pridobivam današnje cene ...")
-    data_today = load_price_data(filename, start, end)
+    data_today = load_price_data(price_cache_path(day), day, tomorrow)
     progress(f"Današnje cene pripravljene ({len(data_today)} intervalov).")
 
-    have_tomorrow = False
-    data_tomorrow: List[Tuple[pd.Timestamp, float]] = []
-
+    data_tomorrow = []
     if include_next_day:
         progress("Pridobivam jutrišnje cene ...")
         try:
-            data_tomorrow = load_price_data(filename_tomorrow, tomorrow_start, tomorrow_end)
-            if len(data_tomorrow) > 0:
-                have_tomorrow = True
+            data_tomorrow = load_price_data(price_cache_path(tomorrow), tomorrow,
+                                            day + pd.DateOffset(days=2))
         except Exception:
-            have_tomorrow = False
-        progress(f"Jutrišnje cene: {'na voljo' if have_tomorrow else 'niso na voljo'}.")
+            data_tomorrow = []
+        progress(f"Jutrišnje cene: {'na voljo' if data_tomorrow else 'niso na voljo'}.")
+    return data_today + data_tomorrow, len(data_today), bool(data_tomorrow)
 
-    combined = data_today + (data_tomorrow if have_tomorrow else [])
-    n_today = len(data_today)
 
-    date_tomorrow = (pd.Timestamp(date) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
-
+def load_solar(unique_id, lat, lng, day, have_tomorrow, timestamps, progress):
+    """Vrne (podatki elektrarne, sonce v % za vsak interval)."""
     progress("Berem povezavo in nazivno moč sončne ...")
-    solar = fetch_solar_parameters(unique_id) if use_sun_data else None
-    progress(f"Sončna pripravljena: {solar['name'] if solar else 'izključena'}.")
-    sun_percent = [0] * len(combined)
-    if use_sun_data:
-        forecast_end = ((pd.Timestamp(date_tomorrow) if have_tomorrow else pd.Timestamp(date))
-                        + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
-        progress("Pridobivam vremensko napoved ...")
-        forecast = get_sun_forecast(lat, lng, date, forecast_end)
-        progress("Vremenska napoved prejeta; pretvarjam v 15-minutne intervale ...")
-        sun_percent = solar_percentages(forecast, [ts for ts, _ in combined])
-        progress("Sončna napoved pripravljena.")
-    solar_kw = [solar['rated_power_kw'] * percent / 100 if solar else 0.
-                for percent in sun_percent]
+    solar = fetch_solar_parameters(unique_id)
+    progress(f"Sončna pripravljena: {solar['name']}.")
+    forecast_end = day + pd.DateOffset(days=2 if have_tomorrow else 1)
+    progress("Pridobivam vremensko napoved ...")
+    forecast = get_sun_forecast(lat, lng, day.strftime("%Y-%m-%d"), forecast_end.strftime("%Y-%m-%d"))
+    progress("Vremenska napoved prejeta; pretvarjam v 15-minutne intervale ...")
+    sun_percent = solar_percentages(forecast, timestamps)
+    progress("Sončna napoved pripravljena.")
+    return solar, sun_percent
+
+
+def load_consumption(unique_id, timestamps, active, progress):
+    """Napoved porabe [kW] za aktivne intervale, 0 za ostale."""
+    if not unique_id:
+        raise ValueError('Pri use_consumption=true manjka unique_id naprave.')
+    progress("Iščem napravo in berem napoved porabe ...")
+    device_id = fetch_device_id(unique_id)
+    active_times = [ts for ts, is_active in zip(timestamps, active) if is_active]
+    values = iter(fetch_consumption_forecast(device_id, active_times))
+    progress(f"Napoved porabe pripravljena ({len(active_times)} aktivnih intervalov).")
+    return [next(values) if is_active else 0. for is_active in active]
+
+
+def build_schedule(orders, from_dt):
+    """Urnik za bazo od from_dt naprej: +delež polnjenje, −delež praznjenje, 0 mirovanje."""
+    sign = {"buy": 1, "sell": -1}
+    return [
+        {"timestamp": order["time"],
+         "value": sign[order["order"]] * order["energy_fraction"] if order["order"] in sign else 0}
+        for order in orders
+        if pd.Timestamp(order["time"], tz="Europe/Ljubljana") >= from_dt
+    ]
+
+
+def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, include_next_day: bool = True, use_sun_data: bool = False, *, margin: float, sun_factor: float = 1.2, min_soc: float = 0, max_soc: float = 1, use_consumption=False, unique_id=None, graph_parameters=None, manual_schedule=None, render_graph=True):
+    # sun_factor ostane samo zaradi združljivosti s client_params.py; ne uporablja se.
+    started = time.perf_counter()
+    def progress(message):
+        print(f"[prepare_data +{time.perf_counter() - started:.2f}s] {message}", flush=True)
+
+    progress("Preverjam vhodne podatke ...")
+    capacity, power, minimum_profit, soc, min_soc, max_soc = validate_inputs(
+        capacity, power, minimum_profit, soc, min_soc, max_soc,
+        margin, use_sun_data, use_consumption)
+
+    from_hour, from_minute = from_time.split(":")
+    from_t = int(from_hour) * 4 + int(from_minute) // 15
+    day = pd.Timestamp(date, tz="Europe/Ljubljana")
+
+    combined, n_today, have_tomorrow = load_prices(day, include_next_day, progress)
+    timestamps = [ts for ts, _ in combined]
+    prices_all = [price for _, price in combined]
     trade_mask = [i >= n_today or ts.hour * 4 + ts.minute // 15 >= from_t
-                  for i, (ts, _) in enumerate(combined)]
-    trade_data = [{"time": ts.isoformat(), "price": price} for ts, price in combined]
-    loads = [0.] * len(combined)
-    if use_consumption:
-        if not unique_id:
-            raise ValueError('Pri use_consumption=true manjka unique_id naprave.')
-        progress("Iščem napravo in berem napoved porabe ...")
-        device_id = fetch_device_id(unique_id)
-        active_times = [ts for (ts, _), active in zip(combined, trade_mask) if active]
-        values = iter(fetch_consumption_forecast(device_id, active_times))
-        loads = [next(values) if active else 0. for active in trade_mask]
-        progress(f"Napoved porabe pripravljena ({len(active_times)} aktivnih intervalov).")
+                  for i, ts in enumerate(timestamps)]
+
+    solar, sun_percent = None, [0] * len(combined)
+    if use_sun_data:
+        solar, sun_percent = load_solar(unique_id, lat, lng, day, have_tomorrow, timestamps, progress)
+    solar_kw = [solar['rated_power_kw'] * percent / 100 if solar else 0. for percent in sun_percent]
+
+    loads = (load_consumption(unique_id, timestamps, trade_mask, progress)
+             if use_consumption else [0.] * len(combined))
     if not combined:
         raise ValueError('Manjkajo podatki cen.')
-    # Manual mapping contains battery fractions by Unix timestamp in ms.
-    manual = ([manual_schedule.get(to_ms(ts), 0.) for ts, _ in combined]
+
+    # Ročni urnik: deleži baterije po Unix času v ms.
+    manual = ([manual_schedule.get(to_ms(ts), 0.) for ts in timestamps]
               if manual_schedule is not None else None)
     progress("Začenjam optimizacijo baterije ...")
+    trade_data = [{"time": ts.isoformat(), "price": price} for ts, price in combined]
     orders = optimize_energy(trade_data, capacity, power, soc, min_soc, max_soc,
                              solar_kw, loads, margin, minimum_profit, active=trade_mask,
                              manual=manual)
@@ -225,63 +238,28 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     for order, percent in zip(orders, sun_percent):
         order['sun_percent'] = percent
 
-    from_dt = pd.Timestamp(f"{date} {from_time}", tz="Europe/Ljubljana")
-
-    database_data = []
-    for order in orders:
-        order_time = pd.Timestamp(order["time"], tz="Europe/Ljubljana")
-
-        if order_time < from_dt:
-            continue
-
-        if order["order"] == "buy":
-            action = order["energy_fraction"]
-        elif order["order"] == "sell":
-            action = -order["energy_fraction"]
-        else:
-            action = 0
-
-        database_data.append({
-            "timestamp": order["time"],
-            "value": action
-        })
-
+    database_data = build_schedule(orders, pd.Timestamp(f"{date} {from_time}", tz="Europe/Ljubljana"))
     result = {
         'energy_balance': [o for o, active in zip(orders, trade_mask) if active],
         'solar_device': solar,
     }
 
-    suffix_2day = "_2day" if have_tomorrow else ""
-
-    sun_suffix = "_sun" if use_sun_data else ""
-    filename_png = "graph_imgs/intervals_" + str(intervals_needed) + "_minprofit_" + str(minimum_profit) + "_date_" + start.strftime("%Y-%m-%d") + suffix_2day + sun_suffix + ".png"
-    os.makedirs(Path(filename_png).parent, exist_ok=True)
-
-    timestamps = [c[0] for c in combined]
-    prices_all = [c[1] for c in combined]
     if render_graph:
         progress("Rišem graf ...")
+        intervals_needed = capacity / power * 4
+        tomorrow = day + pd.DateOffset(days=1) if have_tomorrow else None
+        filename_png = (f"graph_imgs/intervals_{intervals_needed}_minprofit_{minimum_profit}"
+                        f"_date_{day:%Y-%m-%d}{'_2day' if have_tomorrow else ''}"
+                        f"{'_sun' if use_sun_data else ''}.png")
+        os.makedirs(Path(filename_png).parent, exist_ok=True)
         graph_plot(
-            timestamps,
-            prices_all,
-            orders,
-            start,
-            filename_png,
+            timestamps, prices_all, orders, day, filename_png,
             day_boundary=n_today if have_tomorrow else None,
-            end_date=tomorrow_start if have_tomorrow else None,
-            tomorrow_date=tomorrow_start if have_tomorrow else None,
-
-            capacity=capacity,
-            power=power,
-            intervals_needed=intervals_needed,
-            minimum_profit=minimum_profit,
-            soc=soc,
-            initial_position=initial_position,
-            from_time=from_time,
-            include_next_day=include_next_day,
-            use_sun_data=use_sun_data,
-            min_soc=min_soc,
-            max_soc=max_soc,
+            end_date=tomorrow, tomorrow_date=tomorrow,
+            capacity=capacity, power=power, intervals_needed=intervals_needed,
+            minimum_profit=minimum_profit, soc=soc, initial_position=intervals_needed * soc,
+            from_time=from_time, include_next_day=include_next_day, use_sun_data=use_sun_data,
+            min_soc=min_soc, max_soc=max_soc,
             parameters={
                 "device": unique_id, "capacity[kWh]": capacity, "power[kW]": power,
                 "soc[%]": soc * 100, "min_soc[%]": min_soc * 100, "max_soc[%]": max_soc * 100,
@@ -296,6 +274,7 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
 
     progress("Priprava podatkov končana.")
     return result, database_data
+
 
 if __name__ == "__main__":
 
