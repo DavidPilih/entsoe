@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import prepare_data
 import client
+import config
 
 
 class PipelineTests(unittest.TestCase):
@@ -15,8 +16,8 @@ class PipelineTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(0.0, None), (110.0, None)]
         output = StringIO()
-        with patch.object(prepare_data, 'fetch_consumption_device_id', return_value='solar-id'), \
-             patch.object(prepare_data.psycopg2, 'connect', return_value=connection), \
+        with patch.object(prepare_data, 'fetch_device_id', return_value='solar-id'), \
+             patch.object(config.psycopg2, 'connect', return_value=connection), \
              redirect_stdout(output):
             fallback = prepare_data.fetch_solar_parameters('03-enerArkAgg')
             positive = prepare_data.fetch_solar_parameters('03-enerArkAgg')
@@ -41,7 +42,7 @@ class PipelineTests(unittest.TestCase):
     def test_midnight_manual_and_telemetry_alignment(self):
         day = pd.Timestamp('2026-10-08', tz='Europe/Ljubljana')
         times = [day + pd.Timedelta(hours=23, minutes=45), day + pd.DateOffset(days=1)]
-        manual = {client.convert_timestamp(times[0]): 1., client.convert_timestamp(times[1]): -1.}
+        manual = {config.to_ms(times[0]): 1., config.to_ms(times[1]): -1.}
         def prices(_file, start, end):
             return [(t.tz_localize(None), 100.) for t in times if start <= t < end]
         payload = dict(unique_id='03-enerArk', capacity=10., power=10., soc=.95,
@@ -50,7 +51,7 @@ class PipelineTests(unittest.TestCase):
         with patch.object(client, 'fetch_device_id', return_value='battery'), \
              patch.object(client, 'fetch_manual_schedule', return_value=manual), \
              patch.object(prepare_data, 'load_price_data', side_effect=prices), \
-             patch.object(prepare_data, 'fetch_consumption_device_id', return_value='battery'), \
+             patch.object(prepare_data, 'fetch_device_id', return_value='battery'), \
              patch.object(prepare_data, 'fetch_consumption_forecast', side_effect=lambda _, ts: [3.] * len(ts)), \
              patch.object(client, 'save_result') as save, patch.object(client, 'send_tb_device') as publish:
             result = client.process_request(payload, dry_run=True)

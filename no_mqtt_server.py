@@ -1,24 +1,20 @@
 import json
-import math
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
-import psycopg2
 import paho.mqtt.client as mqtt
 import client as request_client
+from config import MQTT_HOST, MQTT_PORT, db_connect, fetch_device_id
 
 # Skupine naprav, ki jih samodejna urna osvezitev obdeluje.
 # Primer za vec skupin: ["03", "04", "05"]
 DEVICE_TYPES = ["03"]
 
-DB_CONFIG = request_client.DB_CONFIG
 MQTT_USER = os.getenv("USER_MQTT")
 MQTT_PASS = os.getenv("PASSWORD_MQTT")
-MQTT_HOST = "10.188.20.3"
-MQTT_PORT = 1884
 topic_inp = "controllers/IQFleks/Entsoe/energy_prices/no_params/req"
 topic_res = "controllers/IQFleks/Entsoe/energy_prices/no_params/res"
 topic_status = "controllers/IQFleks/Entsoe/energy_prices/no_params/res/status"
@@ -85,7 +81,7 @@ def fetch_device_names():
     if not DEVICE_TYPES:
         return []
     device_patterns = [f"%{device_type}%" for device_type in DEVICE_TYPES]
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = db_connect(readonly=True)
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -165,7 +161,7 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
             break
         try:
             with device_lock(name):
-                device_id = request_client.fetch_device_id(name)
+                device_id = fetch_device_id(name)
                 result = update_device(name, device_id, writer_thread)
                 send_response(mqtt_client, result)
                 successful.append(name)
@@ -206,33 +202,12 @@ def get_device_response(payload, writer_thread):
         if not isinstance(unique_id, str) or not unique_id.strip():
             raise ValueError("unique_id mora biti neprazno ime naprave.")
         with device_lock(unique_id):
-            device_id = request_client.fetch_device_id(unique_id)
+            device_id = fetch_device_id(unique_id)
             return update_device(unique_id, device_id, writer_thread, payload)
     except Exception as exc:
         print(f"NAPAKA za {unique_id!r}: {type(exc).__name__}: {exc}")
         return {"success": False, "unique_id": unique_id,
                 "error": type(exc).__name__, "message": str(exc)}
-
-
-def publish_manual_schedule(mqtt_client, device_name, device_id, entries):
-    """Oblikuje shranjene ročne intervale in jih pošlje brez izračuna urnika."""
-    try:
-        capacity, power, soc = request_client.fetch_device_parameters(device_id)
-        today = pd.Timestamp.now(tz="Europe/Ljubljana").normalize()
-        tomorrow_ms = request_client.convert_timestamp(today + pd.DateOffset(days=1))
-        manual_end = max((pd.Timestamp(ts, unit='ms', tz='UTC').tz_convert('Europe/Ljubljana').normalize()
-                          + pd.DateOffset(days=1) for ts, _ in entries), default=today + pd.DateOffset(days=1))
-        result = request_client.process_request({
-            "unique_id": device_name, "capacity": capacity, "power": power, "soc": soc,
-            "next_day": any(ts >= tomorrow_ms for ts, _ in entries),
-        }, manual_end=manual_end)
-        data = result["data"]
-        send_response(mqtt_client, result, raise_on_error=True)
-    except Exception as exc:
-        report_manual_status(mqtt_client, device_name, False, f"{type(exc).__name__}: {exc}")
-        return
-    report_manual_status(mqtt_client, device_name, True,
-                         f"Urnik shranjen; MQTT je sprejel objavo {len(data)} intervalov.")
 
 
 def send_response(client, result, *, raise_on_error=False):
@@ -314,7 +289,7 @@ def main():
     watchdog = None
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     try:
-        request_client.init_db()
+        db_connect().close()  # preveri povezavo ob zagonu
         writer = threading.Thread(target=request_client.db_writer_loop, daemon=True)
         writer.start()
         client.username_pw_set(MQTT_USER, MQTT_PASS)

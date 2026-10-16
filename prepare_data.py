@@ -9,8 +9,7 @@ import time
 from filelock import FileLock
 import os
 import math
-import psycopg2
-from dotenv import load_dotenv
+from config import db_connect, fetch_device_id, price_cache_path, to_ms
 
 from graph import graph_plot
 from algo import optimize_energy
@@ -21,9 +20,6 @@ from algo import optimize_energy
 SOLAR_REFERENCE_W_M2 = 1000.0
 ENERGY_STEPS = 100  # Ločljivost: 1 % energije enega 15-minutnega intervala.
 
-load_dotenv()
-
-
 def fetch_solar_parameters(unique_id):
     """Vrne trenutno nazivno moč; ničlo ob communication.error nadomesti s 100 kW."""
     with Path(__file__).with_name('solar_devices.json').open(encoding='utf-8') as stream:
@@ -31,10 +27,9 @@ def fetch_solar_parameters(unique_id):
     solar_name = mapping.get(unique_id)
     if not solar_name:
         raise ValueError(f'Manjka povezava sončne za hranilnik {unique_id!r} v solar_devices.json.')
-    solar_id = fetch_consumption_device_id(solar_name)
-    conn = psycopg2.connect(**database_config(), connect_timeout=10)
+    solar_id = fetch_device_id(solar_name)
+    conn = db_connect(readonly=True)
     try:
-        conn.set_session(readonly=True)
         with conn.cursor() as cur:
             cur.execute('SELECT t.dbl_v, t.long_v FROM ts_kv_latest t '
                         'JOIN key_dictionary kd ON kd.key_id=t."key" '
@@ -58,48 +53,12 @@ def fetch_solar_parameters(unique_id):
     return dict(device_id=str(solar_id), name=solar_name, rated_power_kw=value)
 
 
-def database_config():
-    username = os.getenv("USER_DB")
-    password = os.getenv("PASSWORD_DB")
-    if not username or not password:
-        raise RuntimeError("Manjkata USER_DB in/ali PASSWORD_DB.")
-    return {
-        "host": "10.188.20.3",
-        "port": 5432,
-        "dbname": "thingsboard",
-        "user": username,
-        "password": password,
-    }
-
-
-def timestamp_ms(timestamp):
-    value = pd.Timestamp(timestamp)
-    if value.tzinfo is None:
-        value = value.tz_localize("Europe/Ljubljana")
-    return int(value.timestamp() * 1000)
-
-
-def fetch_consumption_device_id(unique_id):
-    conn = psycopg2.connect(**database_config(), connect_timeout=10)
-    try:
-        conn.set_session(readonly=True)
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM device WHERE name = %s", (unique_id,))
-            row = cur.fetchone()
-    finally:
-        conn.close()
-    if row is None:
-        raise ValueError(f"Naprava z imenom '{unique_id}' ne obstaja v tabeli device.")
-    return row[0]
-
-
 def fetch_consumption_forecast(device_id, timestamps):
     if not timestamps:
         return []
-    expected = [timestamp_ms(timestamp) for timestamp in timestamps]
-    conn = psycopg2.connect(**database_config(), connect_timeout=10)
+    expected = [to_ms(timestamp) for timestamp in timestamps]
+    conn = db_connect(readonly=True)
     try:
-        conn.set_session(readonly=True)
         with conn.cursor() as cur:
             cur.execute("SET LOCAL statement_timeout = '60s'")
             cur.execute(
@@ -242,9 +201,9 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     tomorrow_start = now + pd.DateOffset(days=1)
     tomorrow_end = now + pd.DateOffset(days=2)
 
-    filename = "cache/prices_data/prices_" + start.strftime("%Y-%m-%d") + ".xlsx"
+    filename = price_cache_path(start)
 
-    filename_tomorrow = "cache/prices_data/prices_" + tomorrow_start.strftime("%Y-%m-%d") + ".xlsx"
+    filename_tomorrow = price_cache_path(tomorrow_start)
     progress("Pridobivam današnje cene ...")
     data_today = load_price_data(filename, start, end)
     progress(f"Današnje cene pripravljene ({len(data_today)} intervalov).")
@@ -293,7 +252,7 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         if not unique_id:
             raise ValueError('Pri use_consumption=true manjka unique_id naprave.')
         progress("Iščem napravo in berem napoved porabe ...")
-        device_id = fetch_consumption_device_id(unique_id)
+        device_id = fetch_device_id(unique_id)
         active_times = [ts for (ts, _), active in zip(combined, trade_mask) if active]
         values = iter(fetch_consumption_forecast(device_id, active_times))
         loads = [next(values) if active else 0. for active in trade_mask]
@@ -301,7 +260,7 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     if not combined:
         raise ValueError('Manjkajo podatki cen.')
     # Manual mapping contains battery fractions by Unix timestamp in ms.
-    manual = ([manual_schedule.get(timestamp_ms(ts), 0.) for ts, _ in combined]
+    manual = ([manual_schedule.get(to_ms(ts), 0.) for ts, _ in combined]
               if manual_schedule is not None else None)
     progress("Začenjam optimizacijo baterije ...")
     orders = optimize_energy(trade_data, capacity, power, soc, min_soc, max_soc,

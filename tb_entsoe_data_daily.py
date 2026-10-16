@@ -5,21 +5,17 @@ import pandas as pd
 from datetime import timedelta
 from api_client import scrap_data, get_sun_forecast
 import thingsboard_send_data
+from config import price_cache_path
 
 ASSET_ID = "62720200-a29d-11f1-b7f5-15bc125d53d2"
 # Cene za jutri so objavljene okoli 13:00, pred 12:00 jih nikoli ni.
 TOMORROW_CHECK_HOUR = 12
 
 
-def build_filename(day, base_dir="cache/prices_data"):
-    filename = f"prices_{day.year:04d}-{day.month:02d}-{day.day:02d}.xlsx"
-    return os.path.join(base_dir, filename)
-
-
-def get_prices_json(start, end, base_dir="cache/prices_data"):
+def get_prices_json(start, end):
 
     # En dan = ena datoteka (prices_YYYY-MM-DD.xlsx), tako kot v prepare_data.py.
-    filename = build_filename(start, base_dir)
+    filename = price_cache_path(start)
 
     if not os.path.exists(filename):
         print("error")
@@ -97,7 +93,7 @@ def get_tomorrow_prices_json(start, end):
 
     if not data or any(item.get("price") is None for item in data):
         # Nepopolne datoteke ne obdržimo, da jo naslednji zagon pridobi znova.
-        os.remove(build_filename(start))
+        os.remove(price_cache_path(start))
         print(f"Cene za {start.date()} so nepopolne, poskusim kasneje.")
         return None
 

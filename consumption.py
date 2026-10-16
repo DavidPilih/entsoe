@@ -3,7 +3,6 @@
 import argparse
 import json
 import math
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +11,8 @@ from zoneinfo import ZoneInfo
 import psycopg2
 import pandas as pd
 import plotly.graph_objects as go
-from dotenv import load_dotenv
+
+from config import db_connect
 
 
 GROUP = "03"
@@ -33,19 +33,7 @@ ORDER BY t.ts DESC
 
 
 def connect_db():
-    load_dotenv(Path(__file__).with_name(".env"))
-    if not os.getenv("USER_DB") or not os.getenv("PASSWORD_DB"):
-        raise ValueError("V .env manjkata USER_DB in/ali PASSWORD_DB.")
-
-    conn = psycopg2.connect(
-        host="10.188.20.3",
-        port=5432,
-        dbname="thingsboard",
-        user=os.environ["USER_DB"],
-        password=os.environ["PASSWORD_DB"],
-        connect_timeout=10,
-        options="-c statement_timeout=60000",
-    )
+    conn = db_connect(options="-c statement_timeout=60000")
     conn.set_session(readonly=True, isolation_level="REPEATABLE READ")
     return conn
 

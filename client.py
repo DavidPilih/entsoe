@@ -1,62 +1,22 @@
 import math
-import os
-import sys
 import queue
 import json
 import time
 from datetime import date, timedelta
 import pandas as pd
-import psycopg2
 from psycopg2.extras import execute_values
-from dotenv import load_dotenv
+from config import db_connect, fetch_device_id, to_ms
 from thingsboard_send_data import send_tb_device
 from prepare_data import main
 
-load_dotenv()
-
-db_username = os.getenv("USER_DB")
-db_password = os.getenv("PASSWORD_DB")
-
-if not db_username or not db_password:
-    sys.exit("NAPAKA: manjkata USER_DB in/ali PASSWORD_DB.")
-
-DB_CONFIG = {
-    "host": "10.188.20.3",
-    "port": 5432,
-    "dbname": "thingsboard",
-    "user": db_username,
-    "password": db_password,
-}
-
 db_queue = queue.Queue()
 
-def init_db():
-    conn = psycopg2.connect(**DB_CONFIG)
-    conn.close()
-
-def fetch_device_id(name):
-    conn = psycopg2.connect(**DB_CONFIG)
-    try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM device WHERE name = %s", (name,))
-            row = cur.fetchone()
-    finally:
-        conn.close()
-    if row is None:
-        raise ValueError(f"Naprava z imenom '{name}' ne obstaja v tabeli device.")
-    return row[0]
-
-def convert_timestamp(timestamp):
-    ts = pd.to_datetime(timestamp)
-    if ts.tzinfo is None:
-        ts = ts.tz_localize("Europe/Ljubljana")
-    return int(ts.timestamp() * 1000)
 
 def fetch_schedule(device_id, from_time, next_day=False):
     today = pd.Timestamp.now(tz="Europe/Ljubljana").normalize()
-    start_ts = convert_timestamp(f"{today.strftime('%Y-%m-%d')} {from_time}")
-    end_ts = convert_timestamp(today + pd.DateOffset(days=2 if next_day else 1))
-    conn = psycopg2.connect(**DB_CONFIG)
+    start_ts = to_ms(f"{today.strftime('%Y-%m-%d')} {from_time}")
+    end_ts = to_ms(today + pd.DateOffset(days=2 if next_day else 1))
+    conn = db_connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -73,7 +33,7 @@ def fetch_schedule(device_id, from_time, next_day=False):
 
 def fetch_manual_schedule(device_id, start, end):
     """Prebere tudi ročne ukaze pred from_time, saj določajo lastništvo dneva."""
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = db_connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -81,7 +41,7 @@ def fetch_manual_schedule(device_id, start, end):
                 'WHERE device_id = %s AND manual IS NOT NULL '
                 'AND "timestamp" >= %s AND "timestamp" < %s '
                 'ORDER BY "timestamp"',
-                (device_id, convert_timestamp(start), convert_timestamp(end)),
+                (device_id, to_ms(start), to_ms(end)),
             )
             return {int(ts): value for ts, value in cur.fetchall()}
     finally:
@@ -96,14 +56,14 @@ def schedule_end_soc(schedule, soc, capacity, power, min_soc, max_soc, forecast=
         soc = min(max(soc, float(min_soc)), float(max_soc))
         if forecast is not None:
             forecast.append({
-                "ts": convert_timestamp(item["timestamp"]) + 15 * 60 * 1000,
+                "ts": to_ms(item["timestamp"]) + 15 * 60 * 1000,
                 "values": {"forecasted_soc[%]": soc * 100},
             })
     return soc
 
 
 def fetch_device_regimes(device_id):
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = db_connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -198,7 +158,7 @@ def selected_device_regimes(regimes, next_day=False, today=None):
     }
 
 def db_writer_loop():
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = db_connect()
     conn.autocommit = False
     while True:
         item = db_queue.get()
@@ -208,7 +168,7 @@ def db_writer_loop():
         device_id, database_data = item
         try:
             rows = [
-                (device_id, convert_timestamp(entry["timestamp"]),
+                (device_id, to_ms(entry["timestamp"]),
                  None if entry.get("value") is None else float(entry["value"]))
                 for entry in database_data
             ]
@@ -235,11 +195,11 @@ def save_result(device_id, database_data):
         db_queue.put((device_id, normalized))
 
 def to_data_points(data):
-    return [{"ts": convert_timestamp(item["timestamp"]), "values": {"schedule_auto": item["value"]}} for item in data]
+    return [{"ts": to_ms(item["timestamp"]), "values": {"schedule_auto": item["value"]}} for item in data]
 
 
 def balance_data_points(balance):
-    return [{"ts": convert_timestamp(item['time']), "values": {
+    return [{"ts": to_ms(item['time']), "values": {
         'forecast_solar[kW]': item['solar_kw'],
         'forecast_battery[kW]': item['battery_kw'],
         'forecast_grid[kW]': item['grid_kw'],
@@ -363,7 +323,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     publish_data = []
     energy_balance = []
     soc_forecast = [{
-        "ts": convert_timestamp(start),
+        "ts": to_ms(start),
         "values": {"forecasted_soc[%]": min(max(float(soc), float(min_soc)), float(max_soc)) * 100},
     }] if periods else []
     solar_device = None
@@ -380,11 +340,11 @@ def process_request(payload, *, dry_run=False, manual_end=None):
             manual_schedule=manual if is_manual else None, render_graph=not dry_run,
         )
         progress(f"Obdobje izračunano ({len(calculated)} intervalov).")
-        start_ms, end_ms = convert_timestamp(period_start), convert_timestamp(period_end)
+        start_ms, end_ms = to_ms(period_start), to_ms(period_end)
         calculated = sorted(
             (item for item in calculated
-             if start_ms <= convert_timestamp(item["timestamp"]) < end_ms),
-            key=lambda item: convert_timestamp(item["timestamp"]),
+             if start_ms <= to_ms(item["timestamp"]) < end_ms),
+            key=lambda item: to_ms(item["timestamp"]),
         )
         solar_device = calculation['solar_device']
         effective = calculated
@@ -393,10 +353,10 @@ def process_request(payload, *, dry_run=False, manual_end=None):
             database_data.extend(calculated)
             publish_data.extend(calculated)
         balance = [item for item in calculation["energy_balance"]
-                   if start_ms <= convert_timestamp(item["time"]) < end_ms]
+                   if start_ms <= to_ms(item["time"]) < end_ms]
         energy_balance.extend(balance)
         soc_forecast.extend({
-            "ts": convert_timestamp(item["time"]) + 15 * 60 * 1000,
+            "ts": to_ms(item["time"]) + 15 * 60 * 1000,
             "values": {"forecasted_soc[%]": float(item["soc"]) * 100},
         } for item in balance)
         if balance:
@@ -408,7 +368,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         "unique_id": unique_id,
         "data": [
             format_schedule_point(
-                convert_timestamp(item["timestamp"]), item["value"], power
+                to_ms(item["timestamp"]), item["value"], power
             )
             for item in response_data
         ],
@@ -421,7 +381,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     # result['dry_run'] = dry_run
     telemetry = to_data_points(publish_data) + soc_forecast + balance_data_points(energy_balance)
     if energy_balance:
-        telemetry.append({"ts": convert_timestamp(start), "values": {
+        telemetry.append({"ts": to_ms(start), "values": {
             "battery_model_power[kW]": float(power),
             "battery_model_capacity[kWh]": float(capacity),
             "battery_model_min_soc[%]": float(min_soc) * 100,
@@ -446,7 +406,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
 def fetch_device_parameters(device_id):
     """Vrne kapaciteto (kWh), moč (kW) in SOC kot delež 0–1."""
     keys = ("total_capacity[kWh]", "available_charge_power[kW]", "SOC[%]")
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = db_connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
