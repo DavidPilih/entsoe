@@ -1,152 +1,60 @@
 import os
+
 import requests
 
+from config import TB_URL
 
-TB_URL = "https://app.iqfleks.si"
+TB_USERNAME = os.environ.get("TB_USERNAME")
+TB_PASSWORD = os.environ.get("TB_PASSWORD")
+
+_token = None
 
 
-def login(username, password):
+def login(username=TB_USERNAME, password=TB_PASSWORD):
+    if not username or not password:
+        raise RuntimeError("Manjkata TB_USERNAME in/ali TB_PASSWORD v .env.")
     resp = requests.post(
         f"{TB_URL}/api/auth/login",
-        json={
-            "username": username,
-            "password": password
-        }
+        json={"username": username, "password": password},
+        timeout=30,
     )
-
     resp.raise_for_status()
-
     return resp.json()["token"]
 
 
-def send_asset_telemetry(asset_id, data, headers):
-    url = f"{TB_URL}/api/plugins/telemetry/ASSET/{asset_id}/timeseries/ANY"
+def _request(method, path, **kwargs):
+    """Pokliče TB API; token se hrani in obnovi samo, ko poteče (401)."""
+    global _token
+    for attempt in range(2):
+        if _token is None:
+            _token = login()
+        resp = requests.request(
+            method, f"{TB_URL}{path}",
+            headers={"X-Authorization": f"Bearer {_token}"}, timeout=30, **kwargs,
+        )
+        if resp.status_code == 401 and attempt == 0:
+            _token = None
+            continue
+        resp.raise_for_status()
+        return resp
 
-    resp = requests.post(
-        url,
-        json=data,
-        headers=headers
-    )
 
-    resp.raise_for_status()
-
-    print("Poslano na ThingsBoard:", resp.status_code)
-
-
-def send_device_telemetry(device_id, data, headers):
-    url = f"{TB_URL}/api/plugins/telemetry/DEVICE/{device_id}/timeseries/ANY"
-
-    resp = requests.post(
-        url,
-        json=data,
-        headers=headers
-    )
-
-    resp.raise_for_status()
-
-    print("Poslano na ThingsBoard:", resp.status_code)
+def _send(entity_type, entity_id, data):
+    resp = _request("POST", f"/api/plugins/telemetry/{entity_type}/{entity_id}/timeseries/ANY", json=data)
+    print(f"Poslano na ThingsBoard ({entity_type} {entity_id}): {len(data)} točk, status {resp.status_code}")
 
 
 def send_tb_asset(data, id):
-
-    print("Prejeti podatki:")
-    print(data)
-
-    username = os.environ.get(
-        "TB_USERNAME",
-        "davidpilih4242@gmail.com"
-    )
-
-    password = os.environ.get(
-        "TB_PASSWORD",
-        "Hanaturk2005"
-    )
-
-    token = login(username, password)
-
-    headers = {
-        "X-Authorization": f"Bearer {token}"
-    }
-
-    send_asset_telemetry(
-        id,
-        data,
-        headers
-    )
+    _send("ASSET", id, data)
 
 
 def send_tb_device(data, id):
-
-    print("Prejeti podatki:")
-    print(data)
-
-    username = os.environ.get(
-        "TB_USERNAME",
-        "davidpilih4242@gmail.com"
-    )
-
-    password = os.environ.get(
-        "TB_PASSWORD",
-        "Hanaturk2005"
-    )
-
-    token = login(username, password)
-
-    headers = {
-        "X-Authorization": f"Bearer {token}"
-    }
-
-    send_device_telemetry(
-        id,
-        data,
-        headers
-    )
+    _send("DEVICE", id, data)
 
 
 def delete_device_telemetry_key(key, id):
-
-    username = os.environ.get(
-        "TB_USERNAME",
-        "davidpilih4242@gmail.com"
+    _request(
+        "DELETE", f"/api/plugins/telemetry/DEVICE/{id}/timeseries/delete",
+        params={"keys": key, "deleteAllDataForKeys": "true", "deleteLatest": "true"},
     )
-
-    password = os.environ.get(
-        "TB_PASSWORD",
-        "Hanaturk2005"
-    )
-
-    token = login(username, password)
-
-    headers = {
-        "X-Authorization": f"Bearer {token}"
-    }
-
-    url = (
-        f"{TB_URL}/api/plugins/telemetry/"
-        f"DEVICE/{id}/timeseries/delete"
-    )
-
-    params = {
-        "keys": key,
-        "deleteAllDataForKeys": "true",
-        "deleteLatest": "true"
-    }
-
-    resp = requests.delete(
-        url,
-        params=params,
-        headers=headers
-    )
-
-    print("Status:", resp.status_code)
-    print("Response:", resp.text)
-
-    resp.raise_for_status()
-
-    print(
-        f"Zbrisan telemetry key '{key}' "
-        f"za device {id}"
-    )
-
-
-# delete_device_telemetry_key("charging","23a78dc0-8fd7-11f1-b714-4132923502b2")
+    print(f"Zbrisan telemetry key '{key}' za device {id}")
