@@ -284,7 +284,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=7, help="Število dni napovedi (privzeto 7).")
     parser.add_argument("--history-days", type=int, default=30, help="Število preteklih dni (privzeto 30).")
-    parser.add_argument("--tb-device", default="03-enerArk", help="Ciljna ThingsBoard naprava (privzeto 03-enerArk).")
+    parser.add_argument("--tb-device", default="03-enerArkAgg", help="Ciljna ThingsBoard naprava (privzeto 03-enerArkAgg).")
     parser.add_argument("--no-send", action="store_true", help="Samo izračun in graf, brez pošiljanja na ThingsBoard.")
     args = parser.parse_args()
     if args.history_days <= 0 or args.days <= 0:

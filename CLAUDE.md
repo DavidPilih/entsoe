@@ -17,8 +17,18 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   `rated_power[kW]` elektrarne iz `solar_devices.json`), napoved porabe (`forecast_consumption[kW]` iz TB).
 - `algo.py` – DP optimizacija; testi `test_algo.py`.
 - `consumption.py` – 7-dnevna napoved porabe iz 30 dni zgodovine → TB. Mora teči redno (napoved velja 7 dni).
-- Zastarelo (ne uporabljaj kot vzor): `server.py`, `ser+client.py`, `server_params.py`, `tb_intervals_daily.py`,
-  `check.py`, `temp.py`. `client_params.py` = MQTT storitev s parametri v zahtevku (Docker).
+- `config.py` – skupno: `db_connect()`, `fetch_device_id()`, `to_ms()`, `price_cache_path()`, hosti (DB/MQTT/TB),
+  naloži `.env`. Novo kodo piši s temi funkcijami, ne kopiraj povezave na bazo.
+- `thingsboard_send_data.py` – `send_tb_device/asset`; ena prijava, token v cache, obnova ob 401.
+  `TB_USERNAME`/`TB_PASSWORD` iz `.env`.
+- `tb_entsoe_data_daily.py` – cene + `sun_percent` na TB asset; po 12:00 še za jutri (vsak dan svoja datoteka
+  `cache/prices_data/prices_YYYY-MM-DD.xlsx`). Poganjati dnevno po ~13:00.
+- `api_client.py` – cene (Energy-Charts, ENTSO-E kot rezerva, klient se ustvari šele ob uporabi), Open-Meteo.
+- `chatbot/mqtt-ai.py` – MQTT poslušalec (`.../david/tb/api/{chatbot|schedule|schedule_manual}/{naprava}/req`);
+  uvaža `publish_manual_schedule` in `report_manual_status` iz `no_mqtt_server.py` → teh dveh ne briši/preimenuj.
+- `client_params.py` + `Dockerfile` = MQTT storitev s parametri v zahtevku (Docker) – ostaneta, podpis
+  `prepare_data.main(...)` mora ostati združljiv.
+- `oldpy/` – zastarela koda, ne uporabljaj kot vzor. Pred brisanjem "neuporabljene" kode preveri tudi `chatbot/`.
 
 ## Naprave in ključi (skupina 03)
 - Urnik se računa SAMO za `03-enerArkAgg` (filter `DEVICE_TYPES=["03"]` + ime vsebuje `Agg`, brez `controllers`).
@@ -52,11 +62,10 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - Widget: `node "widgets/interactive chart/test_energy_forecast.cjs"`
 
 ## Odprto / TODO
-- VARNOST: `.env` je v gitu (kljub `.gitignore`) → `git rm --cached .env` in zamenjaj gesla; geslo za
-  ThingsBoard je zapisano v `thingsboard_send_data.py`, MQTT gesla v več datotekah – premakni v `.env`.
-- `Dockerfile` ne kopira `prepare_data.py`, `solar_devices.json`, `thingsboard_send_data.py`; `psycopg2` manjka
-  v `requirements.txt`.
-- `sun_factor` se ne uporablja. `readme.txt`/`readme_params.txt` ne opisujeta dejanskega formata odgovora.
+- VARNOST: stara gesla so še v git zgodovini (uporabnik jih ne bo menjal). MQTT geslo je še zapisano v
+  `client_params.py`; v `chatbot/` sta Gemini ključ in MQTT geslo v kodi → pred commitom `chatbot/` v `.env`.
+- `Dockerfile` ne kopira `prepare_data.py`, `config.py`, `solar_devices.json`, `thingsboard_send_data.py`.
+- `use_regime` v `client.py` režime prebere, a se v izračunu še ne uporabljajo (uporabnik: pusti).
+- `sun_factor` se ne uporablja (ostane v podpisu zaradi `client_params.py`). `readme.txt` ne opisuje dejanskega formata odgovora.
 - `consumption.py` dnevni zagon (Task Scheduler) še ni nastavljen.
 - Widget: ko se rdeč blok premakne, izpraznjeno mesto ostane mirovanje – uporabnik se še ni odločil, ali naj bo oranžno.
-- `__pycache__/` je v gitu.
