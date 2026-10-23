@@ -5,7 +5,7 @@ import time
 from datetime import date, timedelta
 import pandas as pd
 from psycopg2.extras import execute_values
-from config import db_connect, fetch_device_id, to_ms
+from config import db_connect, device_settings, fetch_device_id, to_ms
 from thingsboard_send_data import send_tb_device
 from prepare_data import main
 
@@ -176,14 +176,15 @@ def balance_data_points(balance):
     }} for item in balance]
 
 
-def format_schedule_point(timestamp, value, power):
+def format_schedule_point(timestamp, value, power, operation=None):
     power_setpoint = round(float(value) * float(power), 3)
     if power_setpoint == 0:
         power_setpoint = 0.0
         operation = "idle"
     elif power_setpoint > 0:
         operation = "charging"
-    else:
+    elif operation != "self_consumption":
+        # Praznjenje z izvozom v omrežje; self_consumption = praznjenje samo za porabo.
         operation = "discharging"
     return {
         "timestamp": int(timestamp),
@@ -192,33 +193,32 @@ def format_schedule_point(timestamp, value, power):
     }
 
 
-REQUEST_DEFAULTS = {
-    "minimum_profit": 0.8,
-    "latitude": 46.0569,
-    "longitude": 14.5058,
-    "soc": 0,
-    "min_soc": 0.05,
-    "max_soc": 1,
-    "next_day": True,
-    "use_sun_data": True,
-    "power_factor": 1,
-    "margin": 0.1,
-    "use_regime": False,
-    "use_consumption": True,
-}
-
-
 def parse_request(payload):
-    """Zahtevek + privzete vrednosti; date/start_time privzeto naslednji 15-min interval."""
     if not isinstance(payload, dict):
         raise ValueError("Zahtevek mora biti slovar.")
     missing = [key for key in ("capacity", "power", "unique_id") if key not in payload]
     if missing:
         raise ValueError(f"Manjkajoči podatki: {', '.join(missing)}.")
     now = pd.Timestamp.now(tz="UTC").ceil("15min").tz_convert("Europe/Ljubljana")
-    req = {**REQUEST_DEFAULTS, "date": now.strftime("%Y-%m-%d"),
-           "start_time": now.strftime("%H:%M"), **payload}
-    # power_factor določa največjo moč polnjenja in praznjenja.
+    check_next_day = now.hour>12
+    req = {
+        "minimum_profit": 0.8,
+        "latitude": 46.0569,
+        "longitude": 14.5058,
+        "soc": 0,
+        "min_soc": 0.05,
+        "max_soc": 1,
+        "next_day": check_next_day,
+        "use_sun_data": True,
+        "power_factor": 1,
+        "margin": 0.1,
+        "use_regime": False,
+        "use_consumption": True,
+        "date": now.strftime("%Y-%m-%d"),
+        "start_time": now.strftime("%H:%M"),
+    }
+    req.update(payload)
+
     req["power"] = req["power"] * req["power_factor"]
     return req
 
@@ -332,7 +332,8 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     result = {
         "success": True,
         "unique_id": unique_id,
-        "data": [format_schedule_point(to_ms(item["timestamp"]), item["value"], req["power"])
+        "data": [format_schedule_point(to_ms(item["timestamp"]), item["value"], req["power"],
+                                       item.get("operation"))
                  for item in response_data],
     }
     telemetry = build_telemetry(auto_data, soc_forecast, energy_balance, start, req)
@@ -352,34 +353,58 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     return result
 
 
-def fetch_device_parameters(device_id):
-    """Vrne kapaciteto (kWh), moč (kW) in SOC kot delež 0–1."""
-    keys = ("total_capacity[kWh]", "available_charge_power[kW]", "SOC[%]")
+DEFAULT_PARAMETER_KEYS = {
+    "capacity": "total_capacity[kWh]",
+    "power": "available_charge_power[kW]",
+    "soc": "SOC[%]",
+}
+
+
+def fetch_device_parameters(device_id, name):
+    """Vrne kapaciteto (kWh), moč (kW) in SOC kot delež 0–1.
+
+    Ključe lahko za napravo zamenja devices.json ("keys"); seznam ključev za moč
+    pomeni najmanjšo vrednost (npr. polnjenje/praznjenje). "capacity_kwh" je fiksna kapaciteta.
+    """
+    settings = device_settings(name)
+    keys = {}
+    for param, default_key in DEFAULT_PARAMETER_KEYS.items():
+        key = settings.get("keys", {}).get(param, default_key)
+        keys[param] = [key] if isinstance(key, str) else list(key)
+    if "capacity_kwh" in settings:
+        del keys["capacity"]
+    wanted = [key for param_keys in keys.values() for key in param_keys]
     conn = db_connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 'SELECT DISTINCT ON (kd.key) kd.key, tkl.long_v, tkl.dbl_v '
                 'FROM ts_kv_latest tkl JOIN key_dictionary kd ON kd.key_id = tkl."key" '
-                'WHERE tkl.entity_id = %s AND kd.key IN (%s, %s, %s) '
+                'WHERE tkl.entity_id = %s AND kd.key = ANY(%s) '
                 'ORDER BY kd.key, tkl.ts DESC',
-                (device_id, *keys),
+                (device_id, wanted),
             )
             values = {key: long_v if long_v is not None else dbl_v
                       for key, long_v, dbl_v in cur.fetchall()}
     finally:
         conn.close()
+    if "capacity_kwh" in settings:
+        values["capacity_kwh (devices.json)"] = settings["capacity_kwh"]
+        keys["capacity"] = ["capacity_kwh (devices.json)"]
     problems = []
-    for key in keys:
-        value = values.get(key)
-        if value is None:
-            problems.append(f"{key}: podatek manjka ali je NULL")
-        elif not isinstance(value, (int, float)) or not math.isfinite(value):
-            problems.append(f"{key}: neveljavna številčna vrednost")
-        elif key == "SOC[%]" and not 0 <= value <= 100:
-            problems.append(f"{key}: mora biti med 0 in 100")
-        elif key != "SOC[%]" and value <= 0:
-            problems.append(f"{key}: mora biti večje od 0")
+    for param, param_keys in keys.items():
+        for key in param_keys:
+            value = values.get(key)
+            if value is None:
+                problems.append(f"{key}: podatek manjka ali je NULL")
+            elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                problems.append(f"{key}: neveljavna številčna vrednost")
+            elif param == "soc" and not 0 <= value <= 100:
+                problems.append(f"{key}: mora biti med 0 in 100")
+            elif param != "soc" and value <= 0:
+                problems.append(f"{key}: mora biti večje od 0")
     if problems:
         raise ValueError("; ".join(problems))
-    return values[keys[0]], values[keys[1]], float(values[keys[2]]) / 100
+    capacity, power, soc = (min(values[key] for key in keys[param])
+                            for param in ("capacity", "power", "soc"))
+    return capacity, power, float(soc) / 100

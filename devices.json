@@ -1,0 +1,14 @@
+{
+  "03-enerArkAgg": {
+    "solar": {"device": "03-deyeString", "rated_power": "rated_power[kW]"}
+  },
+  "Marsigroup": {
+
+    "keys": {
+      "power": ["HEE_P_max_prejem", "HEE_P_max_oddaja"],
+      "soc": "HEE_SOC",
+      "capacity": "HEE_kWh_nazivna"
+    },
+    "solar": {"device": "Marsigroup", "rated_power": "P_nazivna_SE_kW"}
+  }
+}

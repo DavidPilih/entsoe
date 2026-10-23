@@ -8,7 +8,7 @@ import time
 from filelock import FileLock
 import os
 import math
-from config import db_connect, fetch_device_id, price_cache_path, to_ms
+from config import db_connect, device_settings, fetch_device_id, price_cache_path, to_ms
 
 from graph import graph_plot
 from algo import optimize_energy
@@ -20,11 +20,10 @@ SOLAR_REFERENCE_W_M2 = 1000.0
 
 def fetch_solar_parameters(unique_id):
     """Vrne trenutno nazivno moč; ničlo ob communication.error nadomesti s 100 kW."""
-    with Path(__file__).with_name('solar_devices.json').open(encoding='utf-8') as stream:
-        mapping = json.load(stream)
-    solar_name = mapping.get(unique_id)
-    if not solar_name:
-        raise ValueError(f'Manjka povezava sončne za hranilnik {unique_id!r} v solar_devices.json.')
+    solar = device_settings(unique_id).get('solar')
+    if not solar:
+        raise ValueError(f'Manjka povezava sončne za hranilnik {unique_id!r} v devices.json.')
+    solar_name, key = solar['device'], solar.get('rated_power', 'rated_power[kW]')
     solar_id = fetch_device_id(solar_name)
     conn = db_connect(readonly=True)
     try:
@@ -32,22 +31,22 @@ def fetch_solar_parameters(unique_id):
             cur.execute('SELECT t.dbl_v, t.long_v FROM ts_kv_latest t '
                         'JOIN key_dictionary kd ON kd.key_id=t."key" '
                         'WHERE t.entity_id=%s AND kd.key=%s LIMIT 1',
-                        (solar_id, 'rated_power[kW]'))
+                        (solar_id, key))
             row = cur.fetchone()
     finally:
         conn.close()
     value = (row[0] if row[0] is not None else row[1]) if row else None
     if value is None or isinstance(value, bool):
-        raise ValueError(f'Manjka veljaven rated_power[kW] za {solar_name}.')
+        raise ValueError(f'Manjka veljaven {key} za {solar_name}.')
     try:
         value = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f'Manjka veljaven rated_power[kW] za {solar_name}.') from exc
+        raise ValueError(f'Manjka veljaven {key} za {solar_name}.') from exc
     if not math.isfinite(value) or value < 0:
-        raise ValueError(f'Manjka veljaven rated_power[kW] za {solar_name}.')
+        raise ValueError(f'Manjka veljaven {key} za {solar_name}.')
     if value == 0:
         value = 100.0
-        print(f'rated_power[kW] za {solar_name} je 0; uporabljam nadomestno moč 100 kW.', flush=True)
+        print(f'{key} za {solar_name} je 0; uporabljam nadomestno moč 100 kW.', flush=True)
     return dict(device_id=str(solar_id), name=solar_name, rated_power_kw=value)
 
 
@@ -184,12 +183,22 @@ def load_consumption(unique_id, timestamps, active, progress):
     return [next(values) if is_active else 0. for is_active in active]
 
 
+def schedule_operation(order):
+    """Tip intervala: praznjenje brez izvoza v omrežje (samo za porabo) je self_consumption."""
+    if order["order"] == "buy":
+        return "charging"
+    if order["order"] == "sell":
+        return "self_consumption" if order.get("grid_export_kw", 0.) <= 1e-6 else "discharging"
+    return "idle"
+
+
 def build_schedule(orders, from_dt):
     """Urnik za bazo od from_dt naprej: +delež polnjenje, −delež praznjenje, 0 mirovanje."""
     sign = {"buy": 1, "sell": -1}
     return [
         {"timestamp": order["time"],
-         "value": sign[order["order"]] * order["energy_fraction"] if order["order"] in sign else 0}
+         "value": sign[order["order"]] * order["energy_fraction"] if order["order"] in sign else 0,
+         "operation": schedule_operation(order)}
         for order in orders
         if pd.Timestamp(order["time"], tz="Europe/Ljubljana") >= from_dt
     ]

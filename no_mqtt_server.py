@@ -1,6 +1,8 @@
 import json
 import math
 import os
+import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,11 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import paho.mqtt.client as mqtt
 import client as request_client
-from config import MQTT_HOST, MQTT_PORT, db_connect, to_ms
-
-# Skupine naprav, ki jih samodejna urna osvezitev obdeluje.
-# Primer za vec skupin: ["03", "04", "05"]
-DEVICE_TYPES = ["03"]
+from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, to_ms
 
 MQTT_USER = os.getenv("USER_MQTT")
 MQTT_PASS = os.getenv("PASSWORD_MQTT")
@@ -20,11 +18,21 @@ topic_inp = "controllers/IQFleks/Entsoe/energy_prices/no_params/req"
 topic_res = "controllers/IQFleks/Entsoe/energy_prices/no_params/res"
 topic_status = "controllers/IQFleks/Entsoe/energy_prices/no_params/res/status"
 WATCHDOG_INTERVAL_SECONDS = 10
+# Dnevne skripte (napoved porabe, cene in sonce v TB); vsaka teče v svojem procesu.
+DAILY_TIME = "13:30"  # po ~13:00 so na voljo jutrišnje cene
+DAILY_SCRIPTS = [
+    ["consumption.py", "--tb-device", "03-enerArkAgg"],
+    ["consumption2.py"],
+    ["tb_entsoe_data_daily.py"],
+]
+DAILY_TIMEOUT_SECONDS = 30 * 60
 
 _device_locks = {}
 _locks_guard = threading.Lock()
 _refresh_status = {"successful": [], "unsuccessful": []}
 _refresh_status_lock = threading.Lock()
+_device_status = {}  # zadnji izračun urnika po napravi (urna osvežitev ali MQTT zahtevek)
+_device_status_lock = threading.Lock()
 _manual_status = {}
 _manual_status_lock = threading.Lock()
 
@@ -59,6 +67,25 @@ def set_refresh_status(successful, unsuccessful):
         _refresh_status["unsuccessful"] = list(unsuccessful)
 
 
+def record_device_status(name, success, message="ok"):
+    with _device_status_lock:
+        _device_status[name] = {
+            "success": success,
+            "timestamp": int(pd.Timestamp.now(tz="UTC").timestamp() * 1000),
+            "message": message,
+        }
+
+
+def get_devices_status():
+    """Status za vse naprave iz devices.json; naprava brez izračuna ima success=None."""
+    with _device_status_lock:
+        statuses = dict(_device_status)
+    return {
+        name: statuses.get(name, {"success": None, "timestamp": None, "message": "Urnik še ni izračunan."})
+        for name in fetch_device_names()
+    }
+
+
 def get_refresh_status():
     with _refresh_status_lock:
         return {
@@ -69,27 +96,14 @@ def get_refresh_status():
 
 def resolve_parameters(name, device_id):
     try:
-        return request_client.fetch_device_parameters(device_id)
+        return request_client.fetch_device_parameters(device_id, name)
     except ValueError as exc:
         raise ValueError(f"Naprava {name!r} nima veljavnih parametrov: {exc}") from exc
 
 
 def fetch_device_names():
-    if not DEVICE_TYPES:
-        return []
-    device_patterns = [f"%{device_type}%" for device_type in DEVICE_TYPES]
-    conn = db_connect(readonly=True)
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT DISTINCT name FROM device "
-                "WHERE name LIKE ANY(%s) AND name LIKE %s "
-                "AND name NOT LIKE %s ORDER BY name",
-                (device_patterns, "%Agg%", "%controllers%"),  # samo Agg naprave izbranih skupin
-            )
-            return [row[0] for row in cur.fetchall()]
-    finally:
-        conn.close()
+    """Naprave za urno osvežitev = vse naprave iz devices.json."""
+    return sorted(load_devices())
 
 
 def wait_for_writes(writer_thread):
@@ -131,25 +145,6 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
     print(f"[server +{time.perf_counter() - started:.2f}s] Najdene naprave: {device_names}", flush=True)
     successful = []
     unsuccessful = []
-    missing_types = [
-        device_type
-        for device_type in DEVICE_TYPES
-        if not any(device_type in name for name in device_names)
-    ]
-    for device_type in missing_types:
-        missing_name = f"{device_type}-Agg"
-        message = (
-            f"NAPAKA pri urni osvežitvi: naprava tipa {device_type!r} "
-            "z oznako 'Agg' ne obstaja."
-        )
-        print(message)
-        send_response(mqtt_client, {
-            "success": False,
-            "unique_id": missing_name,
-            "error": "DeviceNotFound",
-            "message": message,
-        })
-        unsuccessful.append(missing_name)
     if not device_names:
         set_refresh_status(successful, unsuccessful)
         return
@@ -162,8 +157,10 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
                 result = update_device(name, device_id, writer_thread)
                 send_response(mqtt_client, result)
                 successful.append(name)
+                record_device_status(name, True)
         except Exception as exc:
             print(f"NAPAKA pri urni osvežitvi {name!r}: {type(exc).__name__}: {exc}")
+            record_device_status(name, False, f"{type(exc).__name__}: {exc}")
             send_response(mqtt_client, {
                 "success": False,
                 "unique_id": name,
@@ -180,13 +177,44 @@ def seconds_until_next_hour():
     return (next_hour - now).total_seconds()
 
 
+def seconds_until_daily_run():
+    now = pd.Timestamp.now(tz="Europe/Ljubljana")
+    run = pd.Timestamp(f"{now:%Y-%m-%d} {DAILY_TIME}", tz="Europe/Ljubljana")
+    if run <= now:
+        run = pd.Timestamp(f"{now + pd.Timedelta(days=1):%Y-%m-%d} {DAILY_TIME}", tz="Europe/Ljubljana")
+    return (run - now).total_seconds()
+
+
+def run_daily_scripts(stopping):
+    folder = os.path.dirname(os.path.abspath(__file__))
+    for script in DAILY_SCRIPTS:
+        if stopping.is_set():
+            return
+        print(f"[dnevno] Zaganjam {' '.join(script)} ...", flush=True)
+        try:
+            # Ločen proces: napaka ali sprememba globalnih spremenljivk (consumption2) ne vpliva na strežnik.
+            done = subprocess.run([sys.executable, "-u", *script], cwd=folder,
+                                  timeout=DAILY_TIMEOUT_SECONDS)
+            print(f"[dnevno] {script[0]} končan (koda {done.returncode}).", flush=True)
+        except Exception as exc:
+            print(f"NAPAKA [dnevno] {script[0]}: {type(exc).__name__}: {exc}", flush=True)
+
+
+def daily_loop(stopping):
+    """Ob zagonu in nato vsak dan ob DAILY_TIME požene DAILY_SCRIPTS."""
+    while not stopping.is_set():
+        run_daily_scripts(stopping)
+        if stopping.wait(seconds_until_daily_run()):
+            break
+
+
 def hourly_loop(mqtt_client, writer_thread, stopping):
     while not stopping.is_set():
         try:
             refresh_all_devices(mqtt_client, writer_thread, stopping)
         except Exception as exc:
             print(f"NAPAKA pri urni osvežitvi: {type(exc).__name__}: {exc}")
-            set_refresh_status([], [f"{device_type}-Agg" for device_type in DEVICE_TYPES])
+            set_refresh_status([], [])
         stopping.wait(seconds_until_next_hour())
 
 
@@ -200,9 +228,13 @@ def get_device_response(payload, writer_thread):
             raise ValueError("unique_id mora biti neprazno ime naprave.")
         with device_lock(unique_id):
             device_id = request_client.fetch_device_id(unique_id)
-            return update_device(unique_id, device_id, writer_thread, payload)
+            result = update_device(unique_id, device_id, writer_thread, payload)
+            record_device_status(unique_id, True)
+            return result
     except Exception as exc:
         print(f"NAPAKA za {unique_id!r}: {type(exc).__name__}: {exc}")
+        if isinstance(unique_id, str) and unique_id.strip():
+            record_device_status(unique_id, False, f"{type(exc).__name__}: {exc}")
         return {"success": False, "unique_id": unique_id,
                 "error": type(exc).__name__, "message": str(exc)}
 
@@ -210,7 +242,7 @@ def get_device_response(payload, writer_thread):
 def publish_manual_schedule(mqtt_client, device_name, device_id, entries):
     """Oblikuje shranjene ročne intervale in jih pošlje brez izračuna urnika."""
     try:
-        capacity, power, soc = request_client.fetch_device_parameters(device_id)
+        capacity, power, soc = request_client.fetch_device_parameters(device_id, device_name)
         today = pd.Timestamp.now(tz="Europe/Ljubljana").normalize()
         tomorrow_ms = to_ms(today + pd.DateOffset(days=1))
         manual_end = max((pd.Timestamp(ts, unit='ms', tz='UTC').tz_convert('Europe/Ljubljana').normalize()
@@ -254,8 +286,9 @@ def watchdog_loop(client, stopping):
                 "successful": refresh_status["successful"],
                 "unsuccessful": refresh_status["unsuccessful"],
                 "manual_schedule": manual_status,
+                "devices": get_devices_status(),
             }
-            client.publish(topic_status, json.dumps(payload), retain=False)
+            client.publish(topic_status, json.dumps(payload, ensure_ascii=False), retain=False)
         except Exception as exc:
             print("NAPAKA watchdog:", exc)
         watchdog = not watchdog
@@ -303,6 +336,7 @@ def main():
     writer = None
     scheduler = None
     watchdog = None
+    daily = None
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     try:
         db_connect().close()  # preveri povezavo na bazo ob zagonu
@@ -318,6 +352,8 @@ def main():
         scheduler.start()
         watchdog = threading.Thread(target=watchdog_loop, args=(client, stopping))
         watchdog.start()
+        daily = threading.Thread(target=daily_loop, args=(stopping,))
+        daily.start()
         while not stopping.wait(1):
             if not writer.is_alive():
                 raise RuntimeError("Zapisovalna nit baze se je ustavila.")
@@ -331,6 +367,8 @@ def main():
             scheduler.join()
         if watchdog is not None:
             watchdog.join()
+        if daily is not None:
+            daily.join()
         executor.shutdown(wait=True)
         if writer is not None and writer.is_alive():
             request_client.db_queue.put(None)

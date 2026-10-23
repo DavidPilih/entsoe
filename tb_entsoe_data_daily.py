@@ -13,7 +13,6 @@ TOMORROW_CHECK_HOUR = 12
 
 def get_prices_json(start, end):
 
-    # En dan = ena datoteka (prices_YYYY-MM-DD.xlsx), tako kot v prepare_data.py.
     filename = price_cache_path(start)
 
     if not os.path.exists(filename):
@@ -101,7 +100,6 @@ def main(lat=46.0569, lng=14.5058):
     if now.hour < TOMORROW_CHECK_HOUR:
         print(f"Pred {TOMORROW_CHECK_HOUR}:00 cene za jutri še niso objavljene.")
         return
-
     day_after = tomorrow + pd.Timedelta(days=1)
     tomorrow_data = get_tomorrow_prices_json(tomorrow, day_after)
     if tomorrow_data is not None:

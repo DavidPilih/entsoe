@@ -1,4 +1,5 @@
 """Skupne nastavitve in pomožne funkcije (baza, čas, cache cen)."""
+import json
 import os
 from pathlib import Path
 
@@ -20,6 +21,20 @@ MQTT_PORT = 1884
 TB_URL = "https://app.iqfleks.si"
 
 PRICES_DIR = "cache/prices_data"
+
+# Nastavitve hranilnikov (ključi parametrov, kapaciteta, sončna elektrarna).
+DEVICES_PATH = Path(__file__).with_name("devices.json")
+
+
+def load_devices():
+    """Vse naprave iz devices.json; datoteka se bere ob vsakem klicu (sprememba brez ponovnega zagona)."""
+    with DEVICES_PATH.open(encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def device_settings(name):
+    """Nastavitve ene naprave; prazen slovar, če naprave ni v devices.json."""
+    return load_devices().get(name, {})
 
 
 def db_connect(readonly=False, **options):
