@@ -31,13 +31,16 @@ class PipelineTests(unittest.TestCase):
     def test_sql_queue_receives_native_float(self):
         fake_queue = MagicMock()
         with patch.object(client, 'db_queue', fake_queue):
-            client.save_result('battery-id', [{
-                'timestamp': '2026-10-08 21:15', 'value': np.float64(-0.57),
-            }])
+            client.save_result('battery-id', [
+                {'timestamp': '2026-10-08 21:15', 'value': np.float64(-0.57), 'operation': 'self_consumption'},
+                {'timestamp': '2026-10-08 21:30', 'value': 0.00001, 'operation': 'charging'},
+            ], 10.)
         device_id, rows = fake_queue.put.call_args.args[0]
         self.assertEqual(device_id, 'battery-id')
         self.assertIs(type(rows[0]['value']), float)
         self.assertEqual(rows[0]['value'], -0.57)
+        # Enako kot MQTT odgovor: 0.00001 × 10 kW se zaokroži na 0 → idle.
+        self.assertEqual([r['operation'] for r in rows], ['self_consumption', 'idle'])
 
     def test_self_consumption_operation(self):
         day = pd.Timestamp('2026-10-08 12:00', tz='Europe/Ljubljana')

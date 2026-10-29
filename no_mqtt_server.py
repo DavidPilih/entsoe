@@ -1,8 +1,6 @@
 import json
 import math
 import os
-import subprocess
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -16,16 +14,9 @@ MQTT_USER = os.getenv("USER_MQTT")
 MQTT_PASS = os.getenv("PASSWORD_MQTT")
 topic_inp = "controllers/IQFleks/Entsoe/energy_prices/no_params/req"
 topic_res = "controllers/IQFleks/Entsoe/energy_prices/no_params/res"
+topic_real_time = "controllers/IQFleks/Entsoe/energy_prices/no_params/real_time"  # urna osvežitev
 topic_status = "controllers/IQFleks/Entsoe/energy_prices/no_params/res/status"
 WATCHDOG_INTERVAL_SECONDS = 10
-# Dnevne skripte (napoved porabe, cene in sonce v TB); vsaka teče v svojem procesu.
-DAILY_TIME = "13:30"  # po ~13:00 so na voljo jutrišnje cene
-DAILY_SCRIPTS = [
-    ["consumption.py", "--tb-device", "03-enerArkAgg"],
-    ["consumption2.py"],
-    ["tb_entsoe_data_daily.py"],
-]
-DAILY_TIMEOUT_SECONDS = 30 * 60
 
 _device_locks = {}
 _locks_guard = threading.Lock()
@@ -155,7 +146,7 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
             with device_lock(name):
                 device_id = request_client.fetch_device_id(name)
                 result = update_device(name, device_id, writer_thread)
-                send_response(mqtt_client, result)
+                send_response(mqtt_client, result, base_topic=topic_real_time)
                 successful.append(name)
                 record_device_status(name, True)
         except Exception as exc:
@@ -166,7 +157,7 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
                 "unique_id": name,
                 "error": type(exc).__name__,
                 "message": str(exc),
-            })
+            }, base_topic=topic_real_time)
             unsuccessful.append(name)
     set_refresh_status(successful, unsuccessful)
 
@@ -175,37 +166,6 @@ def seconds_until_next_hour():
     now = pd.Timestamp.now(tz="UTC")
     next_hour = now.floor("h") + pd.Timedelta(hours=1)
     return (next_hour - now).total_seconds()
-
-
-def seconds_until_daily_run():
-    now = pd.Timestamp.now(tz="Europe/Ljubljana")
-    run = pd.Timestamp(f"{now:%Y-%m-%d} {DAILY_TIME}", tz="Europe/Ljubljana")
-    if run <= now:
-        run = pd.Timestamp(f"{now + pd.Timedelta(days=1):%Y-%m-%d} {DAILY_TIME}", tz="Europe/Ljubljana")
-    return (run - now).total_seconds()
-
-
-def run_daily_scripts(stopping):
-    folder = os.path.dirname(os.path.abspath(__file__))
-    for script in DAILY_SCRIPTS:
-        if stopping.is_set():
-            return
-        print(f"[dnevno] Zaganjam {' '.join(script)} ...", flush=True)
-        try:
-            # Ločen proces: napaka ali sprememba globalnih spremenljivk (consumption2) ne vpliva na strežnik.
-            done = subprocess.run([sys.executable, "-u", *script], cwd=folder,
-                                  timeout=DAILY_TIMEOUT_SECONDS)
-            print(f"[dnevno] {script[0]} končan (koda {done.returncode}).", flush=True)
-        except Exception as exc:
-            print(f"NAPAKA [dnevno] {script[0]}: {type(exc).__name__}: {exc}", flush=True)
-
-
-def daily_loop(stopping):
-    """Ob zagonu in nato vsak dan ob DAILY_TIME požene DAILY_SCRIPTS."""
-    while not stopping.is_set():
-        run_daily_scripts(stopping)
-        if stopping.wait(seconds_until_daily_run()):
-            break
 
 
 def hourly_loop(mqtt_client, writer_thread, stopping):
@@ -260,11 +220,11 @@ def publish_manual_schedule(mqtt_client, device_name, device_id, entries):
                          f"Urnik shranjen; MQTT je sprejel objavo {len(data)} intervalov.")
 
 
-def send_response(client, result, *, raise_on_error=False):
+def send_response(client, result, *, raise_on_error=False, base_topic=topic_res):
     try:
         unique_id = result.get("unique_id") if isinstance(result, dict) else None
         group = unique_id.split("-", 1)[0].strip() if isinstance(unique_id, str) else ""
-        response_topic = f"{topic_res}/{group or 'unknown'}"
+        response_topic = f"{base_topic}/{group or 'unknown'}"
         info = client.publish(response_topic, json.dumps(result, ensure_ascii=False), retain=False)
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             raise RuntimeError(mqtt.error_string(info.rc))
@@ -282,7 +242,7 @@ def watchdog_loop(client, stopping):
             with _manual_status_lock:
                 manual_status = dict(_manual_status)
             payload = {
-                "watchdog": watchdog,
+                "watchdog": int(watchdog),
                 "successful": refresh_status["successful"],
                 "unsuccessful": refresh_status["unsuccessful"],
                 "manual_schedule": manual_status,
@@ -336,7 +296,6 @@ def main():
     writer = None
     scheduler = None
     watchdog = None
-    daily = None
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     try:
         db_connect().close()  # preveri povezavo na bazo ob zagonu
@@ -352,8 +311,6 @@ def main():
         scheduler.start()
         watchdog = threading.Thread(target=watchdog_loop, args=(client, stopping))
         watchdog.start()
-        daily = threading.Thread(target=daily_loop, args=(stopping,))
-        daily.start()
         while not stopping.wait(1):
             if not writer.is_alive():
                 raise RuntimeError("Zapisovalna nit baze se je ustavila.")
@@ -367,8 +324,6 @@ def main():
             scheduler.join()
         if watchdog is not None:
             watchdog.join()
-        if daily is not None:
-            daily.join()
         executor.shutdown(wait=True)
         if writer is not None and writer.is_alive():
             request_client.db_queue.put(None)

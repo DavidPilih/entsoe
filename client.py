@@ -136,11 +136,12 @@ def db_writer_loop():
         try:
             rows = [
                 (device_id, to_ms(entry["timestamp"]),
-                 None if entry.get("value") is None else float(entry["value"]))
+                 None if entry.get("value") is None else float(entry["value"]),
+                 entry.get("operation"))
                 for entry in database_data
             ]
             with conn.cursor() as cur:
-                execute_values(cur, "INSERT INTO device_energy_schedule (device_id, timestamp, auto) VALUES %s ON CONFLICT (device_id, timestamp) DO UPDATE SET auto = EXCLUDED.auto", rows)
+                execute_values(cur, "INSERT INTO device_energy_schedule (device_id, timestamp, auto, auto_operation) VALUES %s ON CONFLICT (device_id, timestamp) DO UPDATE SET auto = EXCLUDED.auto, auto_operation = EXCLUDED.auto_operation", rows)
             conn.commit()
             print(f"Shranjenih {len(rows)} vrstic v bazo za device_id={device_id}")
         except Exception as e:
@@ -150,12 +151,15 @@ def db_writer_loop():
             db_queue.task_done()
     conn.close()
 
-def save_result(device_id, database_data):
+def save_result(device_id, database_data, power):
+    """V SQL vrsto; operation se določi enako kot v MQTT odgovoru (format_schedule_point)."""
     if database_data:
         normalized = [
             {
                 **entry,
                 "value": None if entry.get("value") is None else float(entry["value"]),
+                "operation": None if entry.get("value") is None else
+                format_schedule_point(0, entry["value"], power, entry.get("operation"))["operation"],
             }
             for entry in database_data
         ]
@@ -342,7 +346,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         result['energy_balance'] = energy_balance  # samo za teste (dry_run)
     else:
         progress("Predajam urnik SQL zapisovalniku ...")
-        save_result(device_id, auto_data)
+        save_result(device_id, auto_data, req["power"])
         progress("SQL korak končan.")
         if telemetry:
             progress(f"Pošiljam {len(telemetry)} telemetrijskih točk v ThingsBoard ...")

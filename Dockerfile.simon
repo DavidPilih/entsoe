@@ -1,0 +1,16 @@
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    TZ=Europe/Ljubljana
+
+WORKDIR /app
+
+RUN python -m pip install --no-cache-dir pandas psycopg2-binary python-dotenv "paho-mqtt>=2.0,<3.0"
+
+COPY BHEE_simon_MQTT.py config.py devices.json ./
+
+CMD ["python", "-u", "BHEE_simon_MQTT.py"]
+
+# docker build -f Dockerfile.simon -t bhee-simon-mqtt .
+# docker run -d --restart unless-stopped --env-file .env --name bhee-simon-mqtt bhee-simon-mqtt

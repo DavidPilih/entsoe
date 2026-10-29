@@ -1,0 +1,4 @@
+# Besedilne datoteke: v gitu LF, na Windows disku CRLF (brez opozoril LF/CRLF).
+* text=auto
+*.xlsx binary
+*.png binary

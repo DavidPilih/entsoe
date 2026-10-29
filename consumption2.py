@@ -24,8 +24,7 @@ def main():
  
     consumption.SOURCES = {label: (DEVICE, KEYS[label]) for label in consumption.SOURCES}
  
-    if "--tb-device" not in sys.argv:
-        sys.argv += ["--tb-device", FORECAST_DEVICE]
+    consumption.TB_DEVICE = FORECAST_DEVICE
  
     consumption.main()
  

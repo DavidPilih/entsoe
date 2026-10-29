@@ -1,5 +1,8 @@
 # Weintek / IQFleks – urnik baterije (BHEE)
 
+Ne uporabljaj argparse/argumentov ukazne vrstice (in `help=` nizov), če niso res nujni – nastavitve so
+konstante na vrhu datoteke.
+
 Uporabnik govori slovensko; odgovarjaj in komentiraj kodo v slovenščini. Uporabnik se uči
 (magisterij, študentsko delo) – razlagaj jasno in po korakih, ko sprašuje "kako deluje".
 
@@ -11,12 +14,14 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 
 - `no_mqtt_server.py` – glavni program. Niti: SQL zapisovalec (`client.db_writer_loop`, vrsta `db_queue`),
   urna osvežitev (`hourly_loop` → `refresh_all_devices` → `update_device`), MQTT (`no_params/req`),
-  watchdog (vsakih 10 s na `no_params/res/status`). Odgovori gredo na `no_params/res/<skupina>` (npr. `/03`).
+  watchdog (vsakih 10 s na `no_params/res/status`). Odgovori na `req` (in ročni urnik) gredo na `no_params/res/<skupina>` (npr. `/03`),
+  urna osvežitev pa na `no_params/real_time/<skupina>`.
 - `client.py` – `process_request` (ročni urnik ima prednost, telemetrija v TB, SQL), `fetch_device_parameters`.
 - `prepare_data.py` – cene (Energy-Charts → ENTSO-E, cache `cache/prices_data`), sonce (Open-Meteo ×
   nazivna moč elektrarne iz `devices.json`), napoved porabe (`forecast_consumption[kW]` iz TB).
 - `algo.py` – DP optimizacija; testi `test_algo.py`.
-- `consumption.py` – 7-dnevna napoved porabe iz 30 dni zgodovine → TB. Mora teči redno (napoved velja 7 dni).
+- `consumption.py` – 7-dnevna napoved porabe → TB: povprečje 30 dni, spodnja/zgornja meja = min/max zadnjih 7 dni
+  (po intervalu, ločeno delavnik/vikend). Brez grafa in CSV. Mora teči redno (napoved velja 7 dni).
 - `config.py` – skupno: `db_connect()`, `fetch_device_id()`, `to_ms()`, `price_cache_path()`, hosti (DB/MQTT/TB),
   naloži `.env`. Novo kodo piši s temi funkcijami, ne kopiraj povezave na bazo.
 - `thingsboard_send_data.py` – `send_tb_device/asset`; ena prijava, token v cache, obnova ob 401.
@@ -28,6 +33,8 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   uvaža `publish_manual_schedule` in `report_manual_status` iz `no_mqtt_server.py` → teh dveh ne briši/preimenuj.
 - `client_params.py` + `Dockerfile` = MQTT storitev s parametri v zahtevku (Docker) – ostaneta, podpis
   `prepare_data.main(...)` mora ostati združljiv.
+- `BHEE_simon_MQTT.py` + `Dockerfile.simon` – ločen program: vsakih 15 min prebere `auto` + `auto_operation` za trenutni interval,
+  (`device_energy_schedule`, naprava `Marsigroup`) × trenutna moč (ključi iz devices.json) → `power_setpoint[kW]`, pošlje na `no_params/res/Marsigroup`. Brez izračuna.
 - `oldpy/` – zastarela koda, ne uporabljaj kot vzor. Pred brisanjem "neuporabljene" kode preveri tudi `chatbot/`.
 
 ## Naprave in ključi
@@ -39,10 +46,12 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   se urno osvežujejo.
 - `Marsigroup` (skupina 13, en vir za vse): `HEE_SOC`, min(`HEE_P_max_prejem`, `HEE_P_max_oddaja`), kapaciteta
   `HEE_kWh_nazivna` (`HEE_kWh` je shranjena energija, ne kapaciteta), sonce `P_nazivna_SE_kW`. Napoved porabe: `consumption2.py`.
-- `forecast_consumption[kW]` mora biti na `03-enerArkAgg`: `python consumption.py --tb-device 03-enerArkAgg`.
+- `forecast_consumption[kW]` mora biti na `03-enerArkAgg`: `python consumption.py` (`TB_DEVICE` v datoteki).
 - Zgodovina za `consumption.py`: `03-eastron` (omrežje), `03-enerArk` (baterija), `03-deyeString` (sonce).
 
 ## Dogovorjene odločitve
+- `device_energy_schedule`: `auto` (double precision, −1..1, CHECK `check_auto_value`; prej integer – zaokroževalo!) + `auto_operation` (charging/discharging/self_consumption/idle, enako
+  kot v MQTT odgovoru; stolpec dodan ročno z `ALTER TABLE ... ADD COLUMN auto_operation text`), `manual`, `protocol`.
 - MQTT odgovor vsebuje samo `success`, `unique_id`, `data` (`energy_balance`/`solar_device`/`dry_run` sta
   zakomentirana v `client.py`; bilanca gre v TB kot `forecast_*`, `forecasted_soc[%]`).
 - `data`: `{timestamp (ms), power_setpoint[kW] (+polnjenje/−praznjenje), operation}`; `operation` = `charging`,
@@ -71,6 +80,6 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   `client_params.py`; v `chatbot/` sta Gemini ključ in MQTT geslo v kodi → pred commitom `chatbot/` v `.env`.
 - `use_regime` v `client.py` režime prebere, a se v izračunu še ne uporabljajo (uporabnik: pusti).
 - `sun_factor` se ne uporablja (ostane v podpisu zaradi `client_params.py`). `readme.txt` ne opisuje dejanskega formata odgovora.
-- Dnevne skripte (`consumption.py`, `consumption2.py`, `tb_entsoe_data_daily.py`) poganja `daily_loop` v
-  `no_mqtt_server.py` ob zagonu in vsak dan ob 13:30. `Dockerfile` = strežnik + dnevne skripte (Docker build še ni preizkušen).
+- Dnevne skripte (`consumption.py`, `consumption2.py`, `tb_entsoe_data_daily.py`) poganja `daily_jobs.py`
+  (ločen kontejner `Dockerfile.daily`) ob zagonu in vsak dan ob 13:30. `Dockerfile` = samo strežnik.
 - Widget: ko se rdeč blok premakne, izpraznjeno mesto ostane mirovanje – uporabnik se še ni odločil, ali naj bo oranžno.
