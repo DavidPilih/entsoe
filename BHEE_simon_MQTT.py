@@ -58,8 +58,8 @@ def read_soc(key):
     return None if row is None or row[0] is None else float(row[0])
 
 
-def read_net_load(load_key, solar_key, minutes=15):
-    """Izmerjeni neto odjem [kW] = poraba − sonce, povprečje zadnjih minut; None, če meritev ni."""
+def read_averages(keys, minutes):
+    """Povprečja ključev [kW] zadnjih minut iz ts_kv: {ključ: vrednost} (ključev brez meritev ni v slovarju)."""
     end_ms = int(time.time() * 1000)
     conn = db_connect(readonly=True)
     try:
@@ -68,10 +68,15 @@ def read_net_load(load_key, solar_key, minutes=15):
                 'SELECT kd.key, avg(coalesce(t.dbl_v, t.long_v)) FROM ts_kv t '
                 'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
                 'WHERE d.name = %s AND kd.key = ANY(%s) AND t.ts >= %s AND t.ts < %s GROUP BY kd.key',
-                (DEVICE_NAME, [load_key, solar_key], end_ms - minutes * 60 * 1000, end_ms))
-            values = {key: float(value) for key, value in cur.fetchall() if value is not None}
+                (DEVICE_NAME, list(keys), end_ms - minutes * 60 * 1000, end_ms))
+            return {key: float(value) for key, value in cur.fetchall() if value is not None}
     finally:
         conn.close()
+
+
+def read_net_load(load_key, solar_key, minutes=15):
+    """Izmerjeni neto odjem [kW] = poraba − sonce, povprečje zadnjih minut; None, če meritev ni."""
+    values = read_averages([load_key, solar_key], minutes)
     if load_key not in values:
         return None
     return values[load_key] - values.get(solar_key, 0.)
@@ -129,13 +134,154 @@ def realtime_command(now, soc_pct, capacity_kwh, net_kw, fixed, power_kw, workda
     return None
 
 
+FALLBACK = "fallback"  # flat_command: napovedi ni → uporabi staro logiko (realtime_command)
+
+
+def flat_window(now, fixed, workday):
+    """("day", konec) med praznjenjem, ("night", konec) v nočnem oknu, sicer (None, None). now: lokalni čas."""
+    import pandas as pd
+    rt = fixed.get("realtime") or {}
+    minutes = now.hour * 60 + now.minute
+    to_min = lambda hhmm: int(hhmm.split(":")[0]) * 60 + int(hhmm.split(":")[1])
+    discharge_until = rt.get("discharge_until", "14:45")
+    if rt.get("late_from") and rt.get("late_discharge_until") and minutes >= to_min(rt["late_from"]):
+        discharge_until = rt["late_discharge_until"]
+    if workday and fixed["high_from"] * 60 <= minutes < to_min(discharge_until):
+        return "day", now + pd.Timedelta(hours=hours_until(now, discharge_until))
+    charge_until = rt.get("charge_until", "05:00")
+    if minutes >= fixed["charge_from"] * 60 or minutes < to_min(charge_until):
+        return "night", now + pd.Timedelta(hours=hours_until(now, charge_until))
+    return None, None
+
+
+def flat_command(now, soc_pct, capacity_kwh, fixed, power_kw, workday, profile_for, measured_net=None, info=None):
+    """Krmiljenje z ravnim nivojem omrežja (flat grid). Čista funkcija (podatke da profile_for).
+
+    profile_for(konec) → (ure po intervalih, profil neto porabe kW, podatki) ali None (ni napovedi).
+    - podnevi (delavnik high_from–discharge_until): energija = (SOC − min) × kapaciteta × safety,
+      setpoint = flat_grid_level(profil) → self_consumption (prazna baterija → 0).
+    - ponoči (charge_from–charge_until, če je noč dovoljena): manjka = (100 − SOC) × kapaciteta,
+      setpoint = flat_charge_level(profil, moč × charge_power_frac, charge_grid_limit_kw) → charging;
+      manjka < 1 kWh ali noč prepovedana → None (velja urnik iz baze).
+    Setpoint se omeji na trenutni izmerjeni neto (measured_net): podnevi ne nad njim (sicer bi baterija
+    polnila), ponoči ne pod njim (sicer bi praznila); in na moč baterije. Vrne FALLBACK, če napovedi ni.
+    """
+    from flat_grid import flat_charge_level, flat_grid_level
+    info = {} if info is None else info
+    rt = fixed.get("realtime") or {}
+    if soc_pct is None or capacity_kwh is None:
+        return FALLBACK
+    min_soc = fixed.get("min_soc_pct", MIN_SOC_PERCENT)
+    grid_limit = float(fixed.get("charge_grid_limit_kw", 185))
+    kind, end = flat_window(now, fixed, workday)
+    info["window"], info["end"] = kind, end
+    if kind == "day":
+        if soc_pct <= min_soc:
+            return "self_consumption", 0.0
+        profile = profile_for(end)
+        if profile is None:
+            return FALLBACK
+        hours, load, details = profile
+        info.update(details)
+        energy = (soc_pct - min_soc) / 100 * capacity_kwh * float(rt.get("safety", 0.95))
+        level = flat_grid_level(load, energy, power_kw, hours)
+        current = max(0., measured_net if measured_net is not None else load[0])
+        info.update(energy_kwh=energy, level_kw=level, current_net_kw=current)
+        setpoint = min(level, current, grid_limit)
+        setpoint = max(setpoint, current - power_kw)
+        return "self_consumption", round(max(0., setpoint), 1)
+    if kind == "night":
+        from algo_marsi import charge_night_allowed
+        if not charge_night_allowed(now.tz_localize(None), fixed):
+            return None
+        missing = (100 - soc_pct) / 100 * capacity_kwh
+        if missing < 1:
+            return None
+        profile = profile_for(end)
+        if profile is None:
+            return FALLBACK
+        hours, load, details = profile
+        info.update(details)
+        p_charge = power_kw * fixed.get("charge_power_frac", 1.)
+        level = flat_charge_level(load, missing, p_charge, grid_limit, hours)
+        current = max(0., measured_net if measured_net is not None else load[0])
+        info.update(energy_kwh=missing, level_kw=level, current_net_kw=current)
+        setpoint = min(max(level, current), current + p_charge, grid_limit)
+        return "charging", round(setpoint, 1)
+    return None
+
+
+def flat_profile(settings, fixed, now, end, kind, log=print):
+    """(ure po intervalih, profil kW, podatki) od trenutnega 15-min intervala do end; None, če napovedi ni.
+
+    profil_t = k × napoved porabe_t − sonce_t. k = izmerjeni P_objekt_kW / napoved, povprečje zadnjih
+    k_window_min minut, omejeno na [k_min, k_max]. Sonce: tekoči interval izmerjeni P_SE_kW, naprej
+    Open-Meteo × nazivna moč × solar_factor (ponoči 0; če napovedi ni, 0 in izpis).
+    """
+    import pandas as pd
+    from config import fetch_device_id
+    from prepare_data import fetch_consumption_forecast, load_solar
+    rt = fixed.get("realtime") or {}
+    slot = now.floor("15min")
+    starts = list(pd.date_range(slot, end, freq="15min", inclusive="left"))
+    if not starts:
+        return None
+    step = pd.Timedelta(minutes=15)
+    hours = [(min(s + step, end) - max(s, now)).total_seconds() / 3600 for s in starts]
+    local = [s.tz_localize(None) for s in starts]
+    device_id = fetch_device_id(DEVICE_NAME)
+    try:
+        forecast = fetch_consumption_forecast(device_id, local)
+    except ValueError as exc:
+        log(f"Flat: ni napovedi porabe ({exc}).")
+        return None
+
+    # k = izmerjeno / napovedano v zadnjih k_window_min minutah.
+    window = int(rt.get("k_window_min", 60))
+    load_key = fixed.get("measured_load_key", "P_objekt_kW")
+    solar_key = settings.get("solar", {}).get("actual_power", "P_SE_kW")
+    measured = read_averages([load_key], window)
+    past = [s.tz_localize(None) for s in
+            pd.date_range((now - pd.Timedelta(minutes=window)).floor("15min"), now, freq="15min", inclusive="left")]
+    k, k_raw, past_mean = 1., None, None
+    try:
+        past_values = fetch_consumption_forecast(device_id, past)
+        past_mean = sum(past_values) / len(past_values) if past_values else None
+    except ValueError as exc:
+        log(f"Flat: ni napovedi za zadnjih {window} min ({exc}); k = 1.")
+    if past_mean and load_key in measured:
+        k_raw = measured[load_key] / past_mean
+        k = min(float(rt.get("k_max", 1.3)), max(float(rt.get("k_min", 0.8)), k_raw))
+
+    # Sonce.
+    solar_now = read_averages([solar_key], int(rt.get("avg_minutes", 30))).get(solar_key, 0.)
+    solar, solar_source = [0.] * len(local), "noč (0)"
+    if kind == "day":
+        try:
+            info, percent = load_solar(DEVICE_NAME, settings["latitude"], settings["longitude"],
+                                       slot.normalize(), True, local, lambda *_: None)
+            factor = float(settings.get("solar_factor", 1.))
+            solar = [info["rated_power_kw"] * p / 100 * factor for p in percent]
+            solar_source = "Open-Meteo"
+        except Exception as exc:
+            solar_source = f"ni napovedi ({type(exc).__name__}) → 0"
+            log(f"Flat: napovedi sonca ni ({type(exc).__name__}: {exc}); prihodnji intervali sonce 0.")
+    solar[0] = solar_now  # tekoči interval: izmerjeno
+    profile = [k * f - s for f, s in zip(forecast, solar)]
+    details = {"k": k, "k_raw": k_raw, "measured_load_kw": measured.get(load_key), "forecast_past_kw": past_mean,
+               "solar_source": solar_source, "timestamps": local, "forecast_kw": forecast, "solar_kw": solar,
+               "profile_kw": profile}
+    return hours, profile, details
+
+
 def read_latest(key):
     """Zadnja vrednost ključa za napravo iz ts_kv_latest; None, če je ni."""
     return read_soc(key)
 
 
-def realtime(settings, fixed):
-    """Prebere meritve in vrne realtime_command (ali None)."""
+def realtime(settings, fixed, info=None):
+    """Prebere meritve in vrne ukaz (ali None). realtime.mode "flat" → flat_command (raven nivo omrežja
+    po napovedi porabe); če napovedi ni ali pri drugem mode → stara logika realtime_command."""
     import pandas as pd
     from client import is_slovenian_holiday
     rt = fixed.get("realtime") or {}
@@ -149,7 +295,20 @@ def realtime(settings, fixed):
                         settings.get("solar", {}).get("actual_power", "P_SE_kW"),
                         minutes=rt.get("avg_minutes", rt.get("interval_min", 2)))  # povprečje = mirnejši setpoint
     workday = now.weekday() < 5 and not is_slovenian_holiday(now.date())
-    return realtime_command(now, soc, capacity, net, fixed, float(settings.get("power_kw", 200)), workday)
+    power = float(settings.get("power_kw", 200))
+    if rt.get("mode") == "flat":
+        info = {} if info is None else info
+        try:
+            command = flat_command(now, soc, capacity, fixed, power, workday,
+                                   lambda end: flat_profile(settings, fixed, now, end, info.get("window")),
+                                   net, info)
+        except Exception as exc:
+            print(f"Flat krmiljenje ni uspelo ({type(exc).__name__}: {exc}); stara logika.")
+            command = FALLBACK
+        if command != FALLBACK:
+            return command
+        print("Flat: napovedi ni, uporabljam staro logiko.")
+    return realtime_command(now, soc, capacity, net, fixed, power, workday)
 
 
 def active_override(fixed, now_ms=None):
