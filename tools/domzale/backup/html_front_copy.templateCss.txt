@@ -1,0 +1,118 @@
+/* Zunanji okvir: zavzame cel widget in vsebino vedno centrira */
+.hub-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* širino/višino nastavi JS (fitToWidget), da se prilega v širino IN višino */
+.hub-widget {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 8 / 5;   /* usklajeno z viewBox 800x500 */
+  flex: 0 0 auto;
+  font-size: 1em;   /* osnovo nastavi JS glede na velikost */
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  background: transparent !important;
+}
+
+.lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.connection {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* 1) IDLE */
+.connection.idle {
+  stroke: #9aa5b1;
+  stroke-dasharray: 6 8;
+}
+
+/* 2) FLOW-IN - proti hiši */
+.connection.flow-in {
+  stroke: #2ecc71;
+  stroke-dasharray: 10 8;
+  animation: flowIn 0.8s linear infinite;
+}
+
+/* 3) FLOW-OUT - stran od hiše */
+.connection.flow-out {
+  stroke: #EE4B2B;
+  stroke-dasharray: 10 8;
+  animation: flowOut 0.8s linear infinite;
+}
+
+@keyframes flowOut {
+  to { stroke-dashoffset: -36; }
+}
+@keyframes flowIn {
+  to { stroke-dashoffset: 36; }
+}
+
+/* Vozlišče = krog; središče kroga je točno na koncu črte */
+.node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 16%;   /* 128px / 800px */
+}
+
+.circle {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: #cfe6fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+}
+
+.circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.value-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+  font-size: 1em;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  white-space: nowrap;
+}
+
+.value-label:empty {
+  display: none;
+}
+
+.value-label.positive {
+  color: #2ecc71;
+}
+
+.value-label.negative {
+  color: #EE4B2B;
+}
+
+.value-label.zero {
+  color: #9aa5b1;
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Domžale widgeti – test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>body{margin:0;padding:8px;background:#F4F6F9;font-family:Roboto,Arial}.box{background:#fff;margin:0 0 10px;padding:8px;box-sizing:border-box;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.15)}#log{font:12px monospace;color:#c62828;white-space:pre-wrap}</style>
+</head><body><div id="log"></div><div id="root"></div>
+<script>
+// Simulacija TB ctx: aliasi -> naprave, latest podatki prek /api, http.get -> fetch
+var DEVICES = {
+  'P3': 'a5b04be0-d825-11f1-8165-e3dbcd05613a', 'P3 rezerva': 'a3fa1060-d825-11f1-8165-e3dbcd05613a',
+  'P2': 'a425b440-d825-11f1-8165-e3dbcd05613a', 'P2 rezerva': 'a4428b10-d825-11f1-8165-e3dbcd05613a',
+  'Sonce': 'a4164af0-d825-11f1-8165-e3dbcd05613a', 'Baterija': 'a52f0df0-d825-11f1-8165-e3dbcd05613a',
+  'EnergyManager': 'a490f930-d825-11f1-8165-e3dbcd05613a',
+  'Sonce G1': 'a4058210-d825-11f1-8165-e3dbcd05613a', 'Sonce G2': 'a4615db0-d825-11f1-8165-e3dbcd05613a',
+  'Sonce G3': 'a3e7e7f0-d825-11f1-8165-e3dbcd05613a', 'Sonce G4': 'a4336fe0-d825-11f1-8165-e3dbcd05613a',
+  'Baterija U1': 'a456af50-d825-11f1-8165-e3dbcd05613a', 'Baterija U2': 'a49f7820-d825-11f1-8165-e3dbcd05613a',
+  'Baterija U3': 'a4713c30-d825-11f1-8165-e3dbcd05613a', 'Baterija U4': 'a4831680-d825-11f1-8165-e3dbcd05613a'
+};
+var P = 'power_active_total[kW]';
+var W = Number(new URLSearchParams(location.search).get('w') || 1200);
+var narrow = W < 560;
+var SPEC = [
+  { name: 'kpi_cards', h: narrow ? 270 : 140, ds: { 'P3': [P], 'P3 rezerva': [P], 'Sonce': ['active_power_total[kW]', 'inverters_rated_power[kW]', 'devices_in_comm_fault_state[]'], 'Baterija': ['active_power_total[kW]', 'SOC[%]'], 'EnergyManager': ['state', 'effective_state', 'running', 'error', 'current_price[EUR_MWh]'] } },
+  { name: 'energy_flow', h: narrow ? 300 : 420, ds: { 'P3': [P], 'P3 rezerva': [P], 'P2': [P], 'P2 rezerva': [P], 'Sonce': ['active_power_total[kW]'], 'Baterija': ['active_power_total[kW]', 'SOC[%]'] } },
+  { name: 'power_chart', series: true, h: narrow ? 420 : 420, ds: { 'P3': [P], 'P3 rezerva': [P], 'P2': [P], 'Sonce': ['active_power_total[kW]'], 'Baterija': ['active_power_total[kW]', 'SOC[%]'] } },
+  { name: 'obracun', h: narrow ? 1080 : 700, ds: { 'P3': ['x'], 'P3 rezerva': ['x'], 'P2': ['x'], 'Sonce G1': ['x'], 'Sonce G2': ['x'], 'Sonce G3': ['x'], 'Sonce G4': ['x'], 'Baterija U1': ['x'], 'Baterija U2': ['x'], 'Baterija U3': ['x'], 'Baterija U4': ['x'] } }
+];
+window.onerror = function (m, s, l, c, e) { document.getElementById('log').textContent += m + ' @' + l + ':' + c + '\n'; };
+function txt(u) { return fetch(u).then(function (r) { return r.text(); }); }
+function makeCtx(div, spec) {
+  var datasources = Object.keys(spec.ds).map(function (a) { return { aliasName: a, entityId: DEVICES[a], entityType: 'DEVICE', entityName: a }; });
+  var ctx = {
+    $container: [div], width: div.clientWidth, height: div.clientHeight, datasources: datasources, data: [],
+    http: { get: function (url) { return { subscribe: function (ok, err) { fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(ok, err); } }; } }
+  };
+  return ctx;
+}
+// časovni widget (graf): kot TB subscription z oknom "Danes" in AVG 1 min
+function refreshSeries(self, spec) {
+  var s0 = new Date(); s0.setHours(0, 0, 0, 0); var start = s0.getTime(), end = Date.now();
+  self.ctx.timeWindow = { minTime: start, maxTime: start + 86400000 };
+  var calls = [];
+  Object.keys(spec.ds).forEach(function (a) {
+    for (var s = start; s < end; s += 6 * 3600000) {
+      calls.push(fetch('/api/plugins/telemetry/DEVICE/' + DEVICES[a] + '/values/timeseries?keys=' + encodeURIComponent(spec.ds[a].join(',')) +
+        '&startTs=' + s + '&endTs=' + Math.min(end, s + 6 * 3600000) + '&interval=60000&agg=AVG&limit=50000').then(function (r) { return r.json(); })
+        .then(function (a2) { return function (res) { return { a: a2, res: res }; }; }(a)));
+    }
+  });
+  return Promise.all(calls).then(function (parts) {
+    var data = [];
+    Object.keys(spec.ds).forEach(function (a) {
+      spec.ds[a].forEach(function (k) {
+        var pts = [];
+        parts.forEach(function (p) { if (p.a === a) (p.res[k] || []).forEach(function (x) { pts.push([x.ts, x.value]); }); });
+        pts.sort(function (x, y) { return x[0] - y[0]; });
+        data.push({ datasource: { aliasName: a }, dataKey: { name: k }, data: pts });
+      });
+    });
+    self.ctx.data = data;
+  });
+}
+function refreshLatest(self, spec) {
+  if (spec.series) return refreshSeries(self, spec);
+  return Promise.all(Object.keys(spec.ds).map(function (a) {
+    return fetch('/api/plugins/telemetry/DEVICE/' + DEVICES[a] + '/values/timeseries?keys=' + encodeURIComponent(spec.ds[a].join(','))).then(function (r) { return r.json(); })
+      .then(function (res) { return spec.ds[a].map(function (k) { return { datasource: { aliasName: a }, dataKey: { name: k }, data: (res[k] || []).map(function (p) { return [p.ts, p.value]; }) }; }); });
+  })).then(function (parts) { self.ctx.data = [].concat.apply([], parts); });
+}
+SPEC.forEach(function (spec) {
+  var box = document.createElement('div');
+  box.className = 'box'; box.style.width = W + 'px'; box.style.height = spec.h + 'px';
+  var inner = document.createElement('div'); inner.style.width = '100%'; inner.style.height = '100%'; inner.id = 'w-' + spec.name;
+  box.appendChild(inner); document.getElementById('root').appendChild(box);
+  Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return txt('/w/' + spec.name + '/' + f); })).then(function (f) {
+    var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+    inner.innerHTML = f[0];
+    var self = { ctx: makeCtx(inner, spec) };
+    new Function('self', f[2])(self);
+    refreshLatest(self, spec).then(function () {
+      try { self.onInit(); } catch (e) { document.getElementById('log').textContent += spec.name + ': ' + e.stack + '\n'; }
+      window['w_' + spec.name] = self;
+    });
+  });
+});
+</script></body></html>

@@ -1,0 +1,167 @@
+.ob-wrap {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  color: #2b3440;
+}
+
+.ob-wrap button,
+.ob-wrap select,
+.ob-wrap input {
+  font: inherit;
+  font-size: 14px;
+}
+
+/* gumbi obdobij – na telefonu ena vrstica, ki se drsa vodoravno */
+.ob-periods {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding-bottom: 2px;
+  flex: 0 0 auto;
+}
+
+.ob-periods button,
+.ob-tools button,
+.ob-custom button {
+  border: 1px solid #2F5D8A;
+  background: #fff;
+  color: #2F5D8A;
+  border-radius: 4px;
+  padding: 6px 12px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.ob-periods button.active,
+.ob-tools button,
+.ob-custom button {
+  background: #2F5D8A;
+  color: #fff;
+}
+
+.ob-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  flex: 0 0 auto;
+}
+
+.ob-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ob-nav button {
+  border: 1px solid #c9d3df;
+  background: #fff;
+  border-radius: 4px;
+  width: 34px;
+  height: 32px;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ob-nav button:disabled { opacity: 0.35; cursor: default; }
+
+.ob-range {
+  font-weight: 600;
+  min-width: 150px;
+  text-align: center;
+}
+
+.ob-custom { display: none; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ob-custom.show { display: flex; }
+
+.ob-custom input,
+.ob-tools select {
+  border: 1px solid #c9d3df;
+  border-radius: 4px;
+  padding: 5px 6px;
+  background: #fff;
+}
+
+.ob-tools {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ob-note {
+  font-size: 13px;
+  color: #b26a00;
+  flex: 0 0 auto;
+}
+
+.ob-note:empty { display: none; }
+
+.ob-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.ob-card {
+  border: 1px solid #e3e8ef;
+  border-left: 4px solid #2F5D8A;
+  border-radius: 6px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+.ob-card.imp { border-left-color: #c62828; }
+.ob-card.exp { border-left-color: #2e7d32; }
+
+.ob-t { font-size: 13px; color: #5f6b7a; }
+.ob-v { font-size: 24px; font-weight: 600; white-space: nowrap; }
+.ob-s { font-size: 13px; color: #5f6b7a; }
+
+.ob-extra {
+  font-size: 13px;
+  color: #5f6b7a;
+  flex: 0 0 auto;
+}
+
+/* flex-basis 0 + overflow hidden: Chart.js se sicer v flex vsebniku "napihuje" */
+.ob-chart {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 220px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ob-wrap > * { min-width: 0; }
+
+/* ozek widget (telefon) – razred nastavi JS */
+.ob-wrap.narrow .ob-cards { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ob-wrap.narrow .ob-v { font-size: 18px; }
+.ob-wrap.narrow .ob-t,
+.ob-wrap.narrow .ob-s { font-size: 12px; }
+.ob-wrap.narrow .ob-tools { margin-left: 0; width: 100%; }
+.ob-wrap.narrow .ob-tools select { flex: 1 1 auto; min-width: 0; }
+.ob-wrap.narrow .ob-nav { width: 100%; justify-content: space-between; }
+
+/* gumb Demo (simulirani podatki) */
+.ob-tools button.demo {
+  background: #fff;
+  color: #b26a00;
+  border-color: #b26a00;
+}
+
+.ob-tools button.demo.active {
+  background: #b26a00;
+  color: #fff;
+}
+
+.ob-wrap.demo-on .ob-card { background: #fff8ec; }

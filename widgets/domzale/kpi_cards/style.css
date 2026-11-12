@@ -1,0 +1,74 @@
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  height: 100%;
+  box-sizing: border-box;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* telefon / ozek widget: 2x2 (razred nastavi JS glede na širino widgeta) */
+.kpi-grid.narrow {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.kpi-card {
+  background: #fff;
+  border: 1px solid #e3e8ef;
+  border-left: 4px solid #2F5D8A;
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kpi-title {
+  font-size: 13px;
+  color: #5f6b7a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-value {
+  font-size: 26px;
+  font-weight: 600;
+  color: #2b3440;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.kpi-value.small { font-size: 18px; white-space: normal; }
+
+.kpi-sub {
+  font-size: 13px;
+  color: #5f6b7a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-sub.warn, .kpi-value.warn { color: #c62828; }
+.kpi-sub.ok { color: #2e7d32; }
+
+.narrow .kpi-value { font-size: 20px; }
+.narrow .kpi-value.small { font-size: 15px; }
+.narrow .kpi-title, .narrow .kpi-sub { font-size: 12px; }
+
+.soc-bar {
+  margin-top: 4px;
+  height: 6px;
+  background: #e3e8ef;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.soc-fill {
+  height: 100%;
+  width: 0;
+  background: #2e7d32;
+}

@@ -1,0 +1,57 @@
+<div class="ob-wrap" id="obWrap">
+  <div class="ob-periods" id="obPeriods">
+    <button data-p="today">Danes</button>
+    <button data-p="yesterday">Včeraj</button>
+    <button data-p="week">Ta teden</button>
+    <button data-p="month">Ta mesec</button>
+    <button data-p="lastmonth">Prejšnji mesec</button>
+    <button data-p="year">Letos</button>
+    <button data-p="custom">Po meri</button>
+  </div>
+
+  <div class="ob-row">
+    <div class="ob-nav">
+      <button id="obPrev" title="Prejšnje obdobje">&#8249;</button>
+      <span class="ob-range" id="obRange"></span>
+      <button id="obNext" title="Naslednje obdobje">&#8250;</button>
+    </div>
+    <div class="ob-custom" id="obCustom">
+      od <input type="date" id="obFrom"/> do <input type="date" id="obTo"/>
+      <button id="obApply">Prikaži</button>
+    </div>
+    <div class="ob-tools">
+      <select id="obMeter"></select>
+      <button id="obCsv">Izvoz CSV</button>
+      <button id="obDemo" class="demo" title="Prikaži simulirane podatke za celo obdobje">Fake</button>
+    </div>
+  </div>
+
+  <div class="ob-note" id="obNote"></div>
+
+  <div class="ob-cards">
+    <div class="ob-card imp">
+      <div class="ob-t">Prevzeta energija</div>
+      <div class="ob-v" id="obImp">--</div>
+      <div class="ob-s" id="obImpT"></div>
+    </div>
+    <div class="ob-card exp">
+      <div class="ob-t">Oddana energija</div>
+      <div class="ob-v" id="obExp">--</div>
+      <div class="ob-s" id="obExpT"></div>
+    </div>
+    <div class="ob-card">
+      <div class="ob-t">Neto (prevzeto − oddano)</div>
+      <div class="ob-v" id="obNet">--</div>
+      <div class="ob-s" id="obNetS"></div>
+    </div>
+    <div class="ob-card">
+      <div class="ob-t">Konica (15-min povprečje)</div>
+      <div class="ob-v" id="obPeak">--</div>
+      <div class="ob-s" id="obPeakS"></div>
+    </div>
+  </div>
+
+  <div class="ob-extra" id="obExtra"></div>
+
+  <div class="ob-chart"><canvas id="obCanvas"></canvas></div>
+</div>

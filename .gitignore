@@ -4,3 +4,5 @@ sun_data/
 graph_imgs
 __pycache__/
 output/
+*.log
+*.bak_*

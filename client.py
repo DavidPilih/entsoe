@@ -137,11 +137,11 @@ def db_writer_loop():
             rows = [
                 (device_id, to_ms(entry["timestamp"]),
                  None if entry.get("value") is None else float(entry["value"]),
-                 entry.get("operation"))
+                 entry.get("operation"), entry.get("grid_setpoint_kw"))
                 for entry in database_data
             ]
             with conn.cursor() as cur:
-                execute_values(cur, "INSERT INTO device_energy_schedule (device_id, timestamp, auto, auto_operation) VALUES %s ON CONFLICT (device_id, timestamp) DO UPDATE SET auto = EXCLUDED.auto, auto_operation = EXCLUDED.auto_operation", rows)
+                execute_values(cur, "INSERT INTO device_energy_schedule (device_id, timestamp, auto, auto_operation, grid_setpoint_kw) VALUES %s ON CONFLICT (device_id, timestamp) DO UPDATE SET auto = EXCLUDED.auto, auto_operation = EXCLUDED.auto_operation, grid_setpoint_kw = EXCLUDED.grid_setpoint_kw", rows)
             conn.commit()
             print(f"Shranjenih {len(rows)} vrstic v bazo za device_id={device_id}")
         except Exception as e:
@@ -151,15 +151,14 @@ def db_writer_loop():
             db_queue.task_done()
     conn.close()
 
-def save_result(device_id, database_data, power):
-    """V SQL vrsto; operation se določi enako kot v MQTT odgovoru (format_schedule_point)."""
+def save_result(device_id, database_data):
+    """V SQL vrsto: auto (delež baterije), operation in setpoint na števcu (kot v MQTT odgovoru)."""
     if database_data:
         normalized = [
             {
                 **entry,
                 "value": None if entry.get("value") is None else float(entry["value"]),
-                "operation": None if entry.get("value") is None else
-                format_schedule_point(0, entry["value"], power, entry.get("operation"))["operation"],
+                "grid_setpoint_kw": None if entry.get("grid_setpoint_kw") is None else float(entry["grid_setpoint_kw"]),
             }
             for entry in database_data
         ]
@@ -174,26 +173,20 @@ def balance_data_points(balance):
         'forecast_solar[kW]': item['solar_kw'],
         'forecast_battery[kW]': item['battery_kw'],
         'forecast_grid[kW]': item['grid_kw'],
+        'forecast_grid_import[kW]': item['grid_import_kw'],   # prejem iz omrežja
+        'forecast_grid_export[kW]': item['grid_export_kw'],   # oddaja v omrežje
         'forecast_result[EUR]': item['result_eur'],
         'forecast_solar_to_battery[kW]': item['solar_to_battery_kw'],
         'forecast_grid_to_battery[kW]': item['grid_to_battery_kw'],
     }} for item in balance]
 
 
-def format_schedule_point(timestamp, value, power, operation=None):
-    power_setpoint = round(float(value) * float(power), 3)
-    if power_setpoint == 0:
-        power_setpoint = 0.0
-        operation = "idle"
-    elif power_setpoint > 0:
-        operation = "charging"
-    elif operation != "self_consumption":
-        # Praznjenje z izvozom v omrežje; self_consumption = praznjenje samo za porabo.
-        operation = "discharging"
+def format_schedule_point(timestamp, item):
+    """power_setpoint[kW] je moč na števcu omrežje–objekt (prepare_data.grid_setpoint)."""
     return {
         "timestamp": int(timestamp),
-        "power_setpoint[kW]": power_setpoint,
-        "operation": operation,
+        "power_setpoint[kW]": item["grid_setpoint_kw"],
+        "operation": item["operation"],
     }
 
 
@@ -220,7 +213,16 @@ def parse_request(payload):
         "use_consumption": True,
         "date": now.strftime("%Y-%m-%d"),
         "start_time": now.strftime("%H:%M"),
+        # Marža pri oddaji iz devices.json (npr. pogodba Marsigroup); None = enaka kot margin.
+        "sell_margin": device_settings(payload["unique_id"]).get("sell_margin"),
     }
+    # Lokacija naprave iz devices.json ("latitude"/"longitude"), če je tam; zahtevek ima prednost.
+    settings = device_settings(payload["unique_id"])
+    for key in ("latitude", "longitude"):
+        if key in settings:
+            req[key] = settings[key]
+    # Privzete vrednosti zahtevka iz devices.json "request" (npr. Deplast: use_sun_data false); zahtevek ima prednost.
+    req.update(settings.get("request") or {})
     req.update(payload)
 
     req["power"] = req["power"] * req["power_factor"]
@@ -266,7 +268,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         f"soc={soc}, min_soc={min_soc}, max_soc={max_soc} (SOC v območju 0–1), "
         f"date={req['date']}, start_time={req['start_time']}, next_day={req['next_day']}, "
         f"latitude={req['latitude']}, longitude={req['longitude']}, minimum_profit={req['minimum_profit']}, "
-        f"margin={req['margin']}, use_consumption={req['use_consumption']}, "
+        f"margin={req['margin']}, sell_margin={req['sell_margin']}, use_consumption={req['use_consumption']}, "
         f"use_sun_data={req['use_sun_data']}, use_regime={req['use_regime']}"
     )
 
@@ -305,7 +307,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         calculation, calculated = main(
             req["capacity"], req["power"], req["minimum_profit"], period_start.strftime("%Y-%m-%d"),
             req["latitude"], req["longitude"], period_start.strftime("%H:%M"), soc, include_next_day,
-            use_sun_data=req["use_sun_data"], margin=req["margin"],
+            use_sun_data=req["use_sun_data"], margin=req["margin"], sell_margin=req["sell_margin"],
             min_soc=min_soc, max_soc=max_soc,
             use_consumption=req["use_consumption"], unique_id=unique_id,
             graph_parameters={"power_factor": req["power_factor"], "use_regime": req["use_regime"]},
@@ -336,8 +338,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     result = {
         "success": True,
         "unique_id": unique_id,
-        "data": [format_schedule_point(to_ms(item["timestamp"]), item["value"], req["power"],
-                                       item.get("operation"))
+        "data": [format_schedule_point(to_ms(item["timestamp"]), item)
                  for item in response_data],
     }
     telemetry = build_telemetry(auto_data, soc_forecast, energy_balance, start, req)
@@ -346,7 +347,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         result['energy_balance'] = energy_balance  # samo za teste (dry_run)
     else:
         progress("Predajam urnik SQL zapisovalniku ...")
-        save_result(device_id, auto_data, req["power"])
+        save_result(device_id, auto_data)
         progress("SQL korak končan.")
         if telemetry:
             progress(f"Pošiljam {len(telemetry)} telemetrijskih točk v ThingsBoard ...")
@@ -368,15 +369,22 @@ def fetch_device_parameters(device_id, name):
     """Vrne kapaciteto (kWh), moč (kW) in SOC kot delež 0–1.
 
     Ključe lahko za napravo zamenja devices.json ("keys"); seznam ključev za moč
-    pomeni najmanjšo vrednost (npr. polnjenje/praznjenje). "capacity_kwh" je fiksna kapaciteta.
+    pomeni najmanjšo vrednost (npr. polnjenje/praznjenje). "capacity_kwh" je fiksna kapaciteta,
+    "power_kw" fiksna nazivna moč (trenutna največja moč je 0, ko je baterija polna/prazna).
+    Pri seznamu ključev za moč se vrednost 0 ignorira, če je vsaj ena druga > 0.
     """
     settings = device_settings(name)
+    if settings.get("measure_db_name"):
+        # Meritve so na drugi napravi kot urnik (npr. Deplast: surova MQTT naprava).
+        device_id = fetch_device_id(settings["measure_db_name"])
     keys = {}
     for param, default_key in DEFAULT_PARAMETER_KEYS.items():
         key = settings.get("keys", {}).get(param, default_key)
         keys[param] = [key] if isinstance(key, str) else list(key)
     if "capacity_kwh" in settings:
         del keys["capacity"]
+    if "power_kw" in settings:
+        del keys["power"]
     wanted = [key for param_keys in keys.values() for key in param_keys]
     conn = db_connect()
     try:
@@ -395,6 +403,16 @@ def fetch_device_parameters(device_id, name):
     if "capacity_kwh" in settings:
         values["capacity_kwh (devices.json)"] = settings["capacity_kwh"]
         keys["capacity"] = ["capacity_kwh (devices.json)"]
+    if "power_kw" in settings:
+        values["power_kw (devices.json)"] = settings["power_kw"]
+        keys["power"] = ["power_kw (devices.json)"]
+    elif len(keys["power"]) > 1:
+        # BMS javi 0 za polnjenje, ko je polna (in za praznjenje, ko je prazna): ta meja ni moč baterije.
+        positive = [key for key in keys["power"]
+                    if isinstance(values.get(key), (int, float)) and not isinstance(values.get(key), bool)
+                    and values[key] > 0]
+        if positive:
+            keys["power"] = positive
     problems = []
     for param, param_keys in keys.items():
         for key in param_keys:

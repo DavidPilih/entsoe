@@ -15,6 +15,121 @@ from algo import optimize_energy
 
 
 
+def in_workday_window(ts, start_hour, end_hour):
+    """Ali je ts med delavnikom (ne vikend, ne praznik) od start_hour do end_hour."""
+    from client import is_slovenian_holiday  # tu, da ni krožnega uvoza
+    workday = ts.weekday() < 5 and not is_slovenian_holiday(ts.date())
+    return workday and start_hour <= ts.hour < end_hour
+
+
+def fixed_buy_prices(timestamps, fixed):
+    """Fiksne cene [EUR/MWh]: high med delavniki od high_from do high_to, sicer low.
+
+    Vikendi in prazniki so ves dan low. fixed = devices.json "fixed_marsi".
+    """
+    return [float(fixed['high'] if in_workday_window(ts, fixed['high_from'], fixed['high_to'])
+                  else fixed['low']) for ts in timestamps]
+
+
+def control_limits(timestamps, control):
+    """Deplast-način (devices.json "control", spot cene): (no_export po intervalih, export_limit, sell_fee).
+
+    workday_no_export: med delavniki zero export, ob vikendih in praznikih nakup/prodaja
+    z oddajo na pragu največ export_limit_kw (npr. 175). sell_fee_eur_mwh: BSP − strošek (14).
+    """
+    if not control:
+        return False, None, 0.
+    no_export = ([in_workday_window(ts, 0, 24) for ts in timestamps]
+                 if control.get('workday_no_export') else bool(control.get('no_export', False)))
+    limit = control.get('export_limit_kw')
+    return no_export, None if limit is None else float(limit), float(control.get('sell_fee_eur_mwh', 0.))
+
+
+def peak_penalties(timestamps, fixed):
+    """Kazen za odjem² med delavniki od peak_from do peak_to ("peak_penalty"), drugje 0."""
+    penalty = float(fixed.get('peak_penalty', 0))
+    return [penalty if in_workday_window(ts, fixed['peak_from'], fixed['peak_to']) else 0.
+            for ts in timestamps]
+
+
+def replace_night_load(timestamps, active, loads, fixed, measured_kw):
+    """Ponoči (polnjenje) namesto napovedi porabe uporabi izmerjeno porabo zadnje ure.
+
+    Velja samo za zaporedne aktivne nočne intervale od začetka izračuna naprej (to noč), in samo,
+    če se izračun začne ponoči: podnevi izmerjena poraba ne pove nič o naslednji noči.
+    Setpoint pri polnjenju = poraba + polnjenje, zato je s tem pravilen tudi, ko je napoved previsoka.
+    """
+    from algo_marsi import is_night
+    first = next((i for i, a in enumerate(active) if a), None)
+    if measured_kw is None or first is None or not is_night(timestamps[first], fixed):
+        return loads
+    result = list(loads)
+    i = first
+    while i < len(result) and active[i] and is_night(timestamps[i], fixed):
+        result[i] = measured_kw
+        i += 1
+    return result
+
+
+def fetch_measured_average(device_id, key, start, end):
+    """Povprečje meritve [kW] med start in end (ts_kv); None, če ni podatkov."""
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT avg(coalesce(t.dbl_v, t.long_v)) FROM ts_kv t '
+                        'JOIN key_dictionary kd ON kd.key_id = t."key" '
+                        'WHERE t.entity_id = %s AND kd.key = %s AND t.ts >= %s AND t.ts < %s',
+                        (device_id, key, to_ms(start), to_ms(end)))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return None if row is None or row[0] is None else max(0., float(row[0]))
+
+
+def clip_ratio(measured_kw, forecast_kw, low, high):
+    """Razmerje izmerjena ÷ napovedana poraba, omejeno na [low, high]; None, če ni podatkov."""
+    if measured_kw is None or not forecast_kw or forecast_kw <= 0:
+        return None
+    return min(high, max(low, measured_kw / forecast_kw))
+
+
+def auto_window_start(start, auto):
+    """Začetek okna za razmerje: zadnjih window_hours (npr. 1,5 h, hitreje sledi spremembam),
+    a ne pred from_hour (6h). Brez window_hours ali z manj kot 30 min v oknu: od from_hour."""
+    day_start = start.normalize() + pd.Timedelta(hours=auto.get('from_hour', 6))
+    window = auto.get('window_hours')
+    if window:
+        window_start = max(day_start, start - pd.Timedelta(hours=window))
+        if start - window_start >= pd.Timedelta(minutes=30):
+            return window_start
+    return day_start
+
+
+def auto_load_factor(unique_id, start, auto, progress):
+    """Samodejni faktor porabe: povprečje izmerjene porabe danes od from_hour do start
+    ÷ povprečje napovedi za iste 15-min intervale. None, če je prezgodaj (< 30 min podatkov)."""
+    day_start = auto_window_start(start, auto)
+    if start - day_start < pd.Timedelta(minutes=30):
+        return None
+    device_id = fetch_device_id(unique_id)
+    past = list(pd.date_range(day_start, start, freq="15min", inclusive="left"))
+    forecast = fetch_consumption_forecast(device_id, past)
+    measured = fetch_measured_average(device_id, auto.get('measured_load_key', 'P_objekt_kW'), day_start, start)
+    ratio = clip_ratio(measured, sum(forecast) / len(forecast), auto.get('min', 0.8), auto.get('max', 1.5))
+    if ratio is not None:
+        progress(f"Samodejni faktor porabe: izmerjeno {measured:.1f} / napoved {sum(forecast) / len(forecast):.1f} kW "
+                 f"od {day_start:%H:%M} -> {ratio:.2f}.")
+    return ratio
+
+
+def early_charge_mask(timestamps, fixed):
+    """Ponoči od charge_from (npr. 22h) do high_from (6h) naj pri enaki ceni polni čim prej."""
+    start = fixed.get('charge_from')
+    if start is None:
+        return None
+    return [ts.hour >= start or ts.hour < fixed['high_from'] for ts in timestamps]
+
+
 # Ocena: 1000 W/m² pomeni polno razpoložljivo moč polnjenja.
 SOLAR_REFERENCE_W_M2 = 1000.0
 
@@ -157,6 +272,17 @@ def load_prices(day, include_next_day, progress):
     return data_today + data_tomorrow, len(data_today), bool(data_tomorrow)
 
 
+def fixed_prices(day, include_next_day, fixed):
+    """Kot load_prices, a s fiksnimi cenami VT/MT in brez prenosa BSP."""
+    # Lokalni čas brez časovnega pasu, enako kot load_price_data (Excel cache).
+    start = day.tz_localize(None)
+    days = 2 if include_next_day else 1
+    timestamps = list(pd.date_range(start, start + pd.DateOffset(days=days), freq="15min",
+                                    inclusive="left"))
+    n_today = 96
+    return list(zip(timestamps, fixed_buy_prices(timestamps, fixed))), n_today, include_next_day
+
+
 def load_solar(unique_id, lat, lng, day, have_tomorrow, timestamps, progress):
     """Vrne (podatki elektrarne, sonce v % za vsak interval)."""
     progress("Berem povezavo in nazivno moč sončne ...")
@@ -183,28 +309,48 @@ def load_consumption(unique_id, timestamps, active, progress):
     return [next(values) if is_active else 0. for is_active in active]
 
 
-def schedule_operation(order):
-    """Tip intervala: praznjenje brez izvoza v omrežje (samo za porabo) je self_consumption."""
-    if order["order"] == "buy":
-        return "charging"
-    if order["order"] == "sell":
-        return "self_consumption" if order.get("grid_export_kw", 0.) <= 1e-6 else "discharging"
-    return "idle"
+def grid_setpoint(order, empty_soc=None, idle_setpoint=None, full_soc=1.):
+    """(operation, setpoint na števcu omrežje–objekt v kW; + odjem, − oddaja).
+
+    idle: baterija miruje, števec ni reguliran (None).
+    charging: polnjenje iz omrežja, setpoint = načrtovan odjem na števcu.
+    discharging: praznjenje z oddajo, setpoint = načrtovana oddaja (negativno).
+    self_consumption: vse ostalo – setpoint = načrtovan odjem (delno praznjenje, npr. +30 kW),
+      0 samo, ko baterija pokrije vso porabo ali polni iz sonca. 0 pri delnem praznjenju bi bateriji
+      ukazal pokriti vso porabo in jo prezgodaj izpraznil.
+    empty_soc (neobvezno): baterija miruje in je prazna (SOC ≤ empty_soc) → self_consumption 0
+      (BMS ne prazni, sončni presežek gre v baterijo).
+    idle_setpoint (neobvezno): pri mirovanju POLNE baterije (SOC ≥ full_soc) pošlji to število namesto
+      None (krmilnik ob None obdrži zadnjo vrednost); visok setpoint (npr. 186) polne baterije ne premakne.
+      Delno polna baterija v mirovanju dobi napovedan odjem (baterija ~0), ker bi jo 186 polnil iz omrežja.
+    """
+    battery, grid = order["battery_kw"], round(order["grid_kw"], 3)
+    if abs(battery) <= 1e-6:
+        if empty_soc is not None and order["soc"] <= empty_soc + 1e-3:
+            return "self_consumption", 0.0
+        if idle_setpoint is None:
+            return "idle", None
+        return "idle", float(idle_setpoint) if order["soc"] >= full_soc - 1e-3 else max(grid, 0.0)
+    if battery > 0 and grid > 0:
+        return "charging", grid
+    if battery < 0 and grid < 0:
+        return "discharging", grid
+    return "self_consumption", max(grid, 0.0)
 
 
-def build_schedule(orders, from_dt):
+def build_schedule(orders, from_dt, empty_soc=None, idle_setpoint=None, full_soc=1.):
     """Urnik za bazo od from_dt naprej: +delež polnjenje, −delež praznjenje, 0 mirovanje."""
     sign = {"buy": 1, "sell": -1}
     return [
         {"timestamp": order["time"],
          "value": sign[order["order"]] * order["energy_fraction"] if order["order"] in sign else 0,
-         "operation": schedule_operation(order)}
+         **dict(zip(("operation", "grid_setpoint_kw"), grid_setpoint(order, empty_soc, idle_setpoint, full_soc)))}
         for order in orders
         if pd.Timestamp(order["time"], tz="Europe/Ljubljana") >= from_dt
     ]
 
 
-def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, include_next_day: bool = True, use_sun_data: bool = False, *, margin: float, sun_factor: float = 1.2, min_soc: float = 0, max_soc: float = 1, use_consumption=False, unique_id=None, graph_parameters=None, manual_schedule=None, render_graph=True):
+def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, include_next_day: bool = True, use_sun_data: bool = False, *, margin: float, sun_factor: float = 1.2, min_soc: float = 0, max_soc: float = 1, use_consumption=False, unique_id=None, graph_parameters=None, manual_schedule=None, render_graph=True, sell_margin=None):
     # sun_factor ostane samo zaradi združljivosti s client_params.py; ne uporablja se.
     started = time.perf_counter()
     def progress(message):
@@ -214,12 +360,23 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     capacity, power, minimum_profit, soc, min_soc, max_soc = validate_inputs(
         capacity, power, minimum_profit, soc, min_soc, max_soc,
         margin, use_sun_data, use_consumption)
+    if sell_margin is not None and (isinstance(sell_margin, bool) or not isinstance(sell_margin, (int, float))
+                                    or not 0 <= sell_margin <= 1):
+        raise ValueError("sell_margin mora biti število med 0 in 1.")
 
     from_hour, from_minute = from_time.split(":")
     from_t = int(from_hour) * 4 + int(from_minute) // 15
     day = pd.Timestamp(date, tz="Europe/Ljubljana")
 
-    combined, n_today, have_tomorrow = load_prices(day, include_next_day, progress)
+    # Fiksne cene VT/MT (devices.json "fixed_marsi") za nakup in oddajo, brez marž;
+    # takrat BSP (Energy-Charts/ENTSO-E) ni potreben, intervale ustvarimo sami.
+    fixed = device_settings(unique_id).get('fixed_marsi') if unique_id else None
+    if fixed:
+        combined, n_today, have_tomorrow = fixed_prices(day, include_next_day, fixed)
+        progress(f"Nakup in oddaja po fiksnih cenah: VT {fixed['high']} / MT {fixed['low']} EUR/MWh.")
+        sell_margin = 0.
+    else:
+        combined, n_today, have_tomorrow = load_prices(day, include_next_day, progress)
     timestamps = [ts for ts, _ in combined]
     prices_all = [price for _, price in combined]
     trade_mask = [i >= n_today or ts.hour * 4 + ts.minute // 15 >= from_t
@@ -228,10 +385,56 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     solar, sun_percent = None, [0] * len(combined)
     if use_sun_data:
         solar, sun_percent = load_solar(unique_id, lat, lng, day, have_tomorrow, timestamps, progress)
-    solar_kw = [solar['rated_power_kw'] * percent / 100 if solar else 0. for percent in sun_percent]
+    # solar_factor (devices.json): koliko napovedane idealne proizvodnje elektrarna dejansko da (npr. 0.8).
+    settings = device_settings(unique_id) if unique_id else {}
+    factor = float(settings.get('solar_factor', 1.))
+    if solar and settings.get('solar_calibration'):
+        # Samodejno iz meritev zadnjih dni (solar_calibration.py); solar_factor je rezerva.
+        from solar_calibration import solar_factor
+        factor = solar_factor(unique_id, lat, lng, solar['rated_power_kw'], factor)
+        progress(f"Faktor sonca iz meritev: {factor:.2f}.")
+    solar_kw = [solar['rated_power_kw'] * percent / 100 * factor if solar else 0. for percent in sun_percent]
 
     loads = (load_consumption(unique_id, timestamps, trade_mask, progress)
              if use_consumption else [0.] * len(combined))
+    if fixed and fixed.get('night_use_measured_load') and use_consumption and any(trade_mask):
+        # Ponoči: izmerjena poraba zadnje ure namesto napovedi (napoved je ponoči lahko močno previsoka).
+        first = trade_mask.index(True)
+        start = pd.Timestamp(timestamps[first], tz="Europe/Ljubljana")
+        try:
+            measured = fetch_measured_average(fetch_device_id(unique_id),
+                                              fixed.get('measured_load_key', 'P_objekt_kW'),
+                                              start - pd.Timedelta(hours=1), start)
+        except Exception as exc:
+            measured = None
+            progress(f"Izmerjene porabe ni bilo mogoče prebrati ({type(exc).__name__}); uporabim napoved.")
+        replaced = replace_night_load(timestamps, trade_mask, loads, fixed, measured)
+        if replaced is not loads:  # izpis samo, ko je bila izmerjena poraba res uporabljena
+            progress(f"Ponoči uporabim izmerjeno porabo zadnje ure: {measured:.1f} kW.")
+        loads = replaced
+    load_factor = float(fixed.get('load_factor', 1.)) if fixed else 1.
+    if fixed and use_consumption:
+        # load_factor (devices.json fixed_marsi): napoved porabe čez dan (high_from–peak_to) × faktor.
+        # auto_load_factor: za danes samodejno razmerje izmerjeno/napovedano od from_hour (6h) do zdaj;
+        # pred tem (ali brez podatkov) in za jutri velja fiksni load_factor.
+        lo, hi = fixed.get('high_from', 6), fixed.get('peak_to', 15)
+        today_factor = load_factor
+        auto = fixed.get('auto_load_factor') or {}
+        if auto.get('enabled') and any(trade_mask):
+            start = pd.Timestamp(timestamps[trade_mask.index(True)], tz="Europe/Ljubljana")
+            try:
+                ratio = auto_load_factor(unique_id, start, auto, progress)
+            except Exception as exc:
+                ratio = None
+                progress(f"Samodejnega faktorja porabe ni bilo mogoče izračunati ({type(exc).__name__}); "
+                         f"uporabim {load_factor}.")
+            if ratio is not None:
+                today_factor = ratio
+        today = pd.Timestamp(timestamps[0]).date()
+        loads = [load * (today_factor if ts.date() == today else load_factor) if lo <= ts.hour < hi else load
+                 for load, ts in zip(loads, timestamps)]
+        if today_factor != 1. or load_factor != 1.:
+            progress(f"Napoved porabe {lo}–{hi}h × {today_factor:.2f} danes, × {load_factor} jutri.")
     if not combined:
         raise ValueError('Manjkajo podatki cen.')
 
@@ -239,15 +442,49 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     manual = ([manual_schedule.get(to_ms(ts), 0.) for ts in timestamps]
               if manual_schedule is not None else None)
     progress("Začenjam optimizacijo baterije ...")
+    # Brez fixed_marsi: nakup = BSP × (1 + margin), oddaja = BSP s sell_margin.
+    buy_prices = prices_all if fixed else None
+    peak = peak_penalties(timestamps, fixed) if fixed else None
+    charge_limit = fixed.get('charge_grid_limit_kw') if fixed else None
+    # Polnjenje z delom nazivne moči (npr. 0.6 → 60 %), ponoči čim prej, nato čaka.
+    frac = fixed.get('charge_power_frac') if fixed else None
+    charge_power_limit = frac * power if frac is not None else None
+    early = early_charge_mask(timestamps, fixed) if fixed else None
+    no_export = bool(fixed.get('no_export')) if fixed else False
+    # Deplast (devices.json "control"): spot cene, zero export med delavniki, meja oddaje ob vikendih.
+    control = None if fixed else settings.get('control')
+    export_limit, sell_fee = None, 0.
+    if control:
+        no_export, export_limit, sell_fee = control_limits(timestamps, control)
+        if control.get('charge_grid_limit_kw') is not None:
+            charge_limit = float(control['charge_grid_limit_kw'])
+        if control.get('charge_power_frac') is not None:
+            charge_power_limit = float(control['charge_power_frac']) * power
+        progress(f"Režim control: zero export med delavniki={bool(control.get('workday_no_export'))}, "
+                 f"meja oddaje {export_limit} kW, oddaja = BSP − {sell_fee} EUR/MWh.")
     trade_data = [{"time": ts.isoformat(), "price": price} for ts, price in combined]
-    orders = optimize_energy(trade_data, capacity, power, soc, min_soc, max_soc,
-                             solar_kw, loads, margin, minimum_profit, active=trade_mask,
-                             manual=manual)
+    if fixed and fixed.get('algo') == 'marsi' and manual is None:
+        # Enostaven algoritem (algo_marsi.py): ponoči polni, 6–14 prazni z ravnim odjemom.
+        from algo_marsi import optimize_marsi
+        orders = optimize_marsi(trade_data, timestamps, capacity, power, soc, min_soc, max_soc,
+                                solar_kw, loads, margin, minimum_profit, trade_mask,
+                                sell_margin, buy_prices, fixed)
+    else:
+        orders = optimize_energy(trade_data, capacity, power, soc, min_soc, max_soc,
+                                 solar_kw, loads, margin, minimum_profit, active=trade_mask,
+                                 manual=manual, sell_margin=sell_margin, buy_prices=buy_prices,
+                                 peak_penalty=peak, charge_grid_limit=charge_limit,
+                                 charge_power_limit=charge_power_limit, early_charge=early,
+                                 no_export=no_export, export_limit=export_limit, sell_fee=sell_fee)
     progress("Optimizacija baterije končana.")
     for order, percent in zip(orders, sun_percent):
         order['sun_percent'] = percent
 
-    database_data = build_schedule(orders, pd.Timestamp(f"{date} {from_time}", tz="Europe/Ljubljana"))
+    # Marsigroup (fixed_marsi): prazna → self_consumption 0, mirovanje → idle_setpoint_kw namesto None.
+    empty_soc = min_soc if fixed and fixed.get('empty_zero_setpoint') else None
+    idle_setpoint = fixed.get('idle_setpoint_kw') if fixed else None
+    database_data = build_schedule(orders, pd.Timestamp(f"{date} {from_time}", tz="Europe/Ljubljana"),
+                                   empty_soc, idle_setpoint, max_soc)
     result = {
         'energy_balance': [o for o, active in zip(orders, trade_mask) if active],
         'solar_device': solar,
@@ -274,7 +511,8 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
                 "soc[%]": soc * 100, "min_soc[%]": min_soc * 100, "max_soc[%]": max_soc * 100,
                 "date": date, "start_time": from_time, "next_day": include_next_day,
                 "latitude": lat, "longitude": lng, "minimum_profit": minimum_profit,
-                "margin": margin, "use_consumption": use_consumption,
+                "margin": margin, "sell_margin": sell_margin, "fixed_marsi": fixed,
+                "use_consumption": use_consumption,
                 "use_sun_data": use_sun_data, "solar": solar,
                 **(graph_parameters or {}),
             },

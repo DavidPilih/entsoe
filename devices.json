@@ -3,12 +3,75 @@
     "solar": {"device": "03-deyeString", "rated_power": "rated_power[kW]"}
   },
   "Marsigroup": {
+    "sell_margin": 0.311648,
+    "fixed_marsi": {
+      "high": 140, "low": 80, "high_from": 6, "high_to": 22,
+      "peak_penalty": 0.0005, "peak_from": 6, "peak_to": 15,
+      "charge_grid_limit_kw": 185,
+      "charge_from": 22, "charge_power_frac": 0.6, "no_export": true,
+      "algo": "marsi",
+      "pessimism": 1.05,
+      "load_factor": 1.3,
+  "auto_load_factor": {"enabled": true, "min": 0.8, "max": 1.5, "from_hour": 6, "window_hours": 1.5},
+      "charge_full_by": 5, "idle_setpoint_kw": 186, "empty_zero_setpoint": true,
+      "night_use_measured_load": true,
+      "cap_self_consumption_to_load": true,
+      "no_charge_nights": ["fri", "sat", "before_holiday"],
+      "realtime": {"enabled": true, "interval_min": 15, "avg_minutes": 30, "discharge_until": "14:45", "late_from": "13:00", "late_discharge_until": "15:15", "charge_until": "05:00"}
+    },
 
     "keys": {
       "power": ["HEE_P_max_prejem", "HEE_P_max_oddaja"],
       "soc": "HEE_SOC",
       "capacity": "HEE_kWh_nazivna"
     },
-    "solar": {"device": "Marsigroup", "rated_power": "P_nazivna_SE_kW"}
+    "solar": {"device": "Marsigroup", "rated_power": "P_nazivna_SE_kW", "actual_power": "P_SE_kW"},
+    "solar_factor": 0.7,
+    "alarm": {"setpoint_timeout_min": 5, "watchdog_timeout_min": 1, "grid_limit_kw": 185, "grid_minutes": 3, "charge_kw": 5, "charge_minutes": 3, "min_soc_pct": 5, "empty_before": "14:00", "repeat_min": 30, "channel": "ntfy"},
+    "power_kw": 200,
+    "latitude": 45.8422, "longitude": 15.6663
+  }
+,
+  "Marsigroup2": {
+    "fixed":{
+      "high": 140,
+      "low": 80,
+      "low_hour_start": 22,
+      "high_hour_start": 6,
+      "no_charge_nights": ["fri", "sat", "before_holiday"],
+      "algo": "marsi"
+    },
+        "keys": {
+      "power": ["HEE_P_max_prejem", "HEE_P_max_oddaja"],
+      "soc": "HEE_SOC",
+      "capacity": "HEE_kWh_nazivna"
+    },
+    "solar": {"device": "Marsigroup", "rated_power": "P_nazivna_SE_kW", "actual_power": "P_SE_kW"},
+    "solar_factor": 0.7,
+    "power_kw": 200
+  }
+,
+  "Deplast": {
+    "db_name": "Weintek-Deplast",
+    "sell_margin": 0,
+    "request": {"use_sun_data": true},
+    "solar": {"device": "Deplast", "rated_power": "P_nazivna_SE_kW"},
+    "solar_factor": 0.7,
+    "control": {
+      "workday_no_export": true, "export_limit_kw": 175, "sell_fee_eur_mwh": 14,
+      "charge_grid_limit_kw": 350, "min_soc_pct": 5,
+      "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
+      "realtime": {"enabled": true, "interval_min": 2, "avg_minutes": 10},
+      "dry_run": false
+    },
+    "keys": {
+      "power": ["HEE_P_max_prejem", "HEE_P_max_oddaja"],
+      "soc": "HEE_SOC",
+      "capacity": "HEE_kWh_nazivna"
+    },
+    "power_kw": 300,
+    "alarm": {"setpoint_timeout_min": 5, "watchdog_timeout_min": 1, "grid_limit_kw": 360, "grid_minutes": 3, "charge_kw": null, "min_soc_pct": 5, "empty_before": null, "export_limit_kw": 180, "repeat_min": 30, "channel": "ntfy",
+              "grid_key": "P_prag_kW", "battery_key": "P_HEE_kW", "soc_key": "HEE_SOC"},
+    "latitude": 46.2328462, "longitude": 15.2695447
   }
 }

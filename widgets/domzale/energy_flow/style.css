@@ -1,0 +1,106 @@
+/* Tok energije Domžale – izhaja iz widgeta "html front" */
+.hub-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* širino/višino nastavi JS (fitToWidget), razmerje 8:5 kot viewBox 800x500 */
+.hub-widget {
+  position: relative;
+  flex: 0 0 auto;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.connection {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.connection.idle {
+  stroke: #9aa5b1 !important;
+  stroke-dasharray: 6 8;
+}
+
+/* proti objektu / stran od objekta (pot je narisana od objekta proti vozlišču) */
+.connection.flow-in {
+  stroke-dasharray: 10 8;
+  animation: flowIn 0.8s linear infinite;
+}
+
+.connection.flow-out {
+  stroke-dasharray: 10 8;
+  animation: flowOut 0.8s linear infinite;
+}
+
+@keyframes flowOut { to { stroke-dashoffset: -36; } }
+@keyframes flowIn { to { stroke-dashoffset: 36; } }
+
+.node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 15%;
+}
+
+.node.house { width: 19%; }
+
+.circle {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: #cfe6fb;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.node-text {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0.3em;
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.node-name {
+  font-size: 0.9em;
+  color: #5f6b7a;
+}
+
+.node-value {
+  display: inline-block;
+  font-size: 1.15em;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  color: #2b3440;
+}
+
+.node-sub {
+  font-size: 0.85em;
+  color: #5f6b7a;
+}
+
+.node-sub.warn { color: #c62828; }

@@ -1,0 +1,3281 @@
+{
+ "title": "scada28.10-COPY",
+ "image": null,
+ "mobileHide": false,
+ "mobileOrder": null,
+ "configuration": {
+  "description": "",
+  "widgets": {
+   "b1e6d74c-ed00-301d-7a15-444a2db1223e": {
+    "typeFullFqn": "tenant.html_front_copy",
+    "type": "latest",
+    "sizeX": 7.5,
+    "sizeY": 3,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "",
+       "entityAliasId": "7f871279-9458-90dd-6d70-61aa88005e01",
+       "dataKeys": [
+        {
+         "name": "active_power",
+         "type": "timeseries",
+         "label": "active_power",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "grid_power",
+         "type": "timeseries",
+         "label": "grid_power",
+         "color": "#f44336",
+         "settings": {}
+        },
+        {
+         "name": "solar_power",
+         "type": "timeseries",
+         "label": "solar_power",
+         "color": "#ffc107",
+         "settings": {}
+        },
+        {
+         "name": "car_power",
+         "type": "timeseries",
+         "label": "car_power",
+         "color": "#ffc107",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF00",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "title": "html front",
+     "decimals": null,
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    },
+    "row": 0,
+    "col": 0,
+    "id": "b1e6d74c-ed00-301d-7a15-444a2db1223e"
+   },
+   "d65d1fa4-4821-b9f4-3ea3-5beababe30ec": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Domov",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "644dd814-7e69-1b46-3728-75d36cf36578",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": null,
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "d65d1fa4-4821-b9f4-3ea3-5beababe30ec"
+   },
+   "92ca9b9d-cdc0-8180-9fe3-6dee80a52c2d": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Cene elektrike",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "name": "onClick",
+        "icon": "more_horiz",
+        "useShowWidgetActionFunction": null,
+        "showWidgetActionFunction": "return true;",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "rezim_polnjenja",
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openRightLayout": false,
+        "openInSeparateDialog": false,
+        "openInPopover": false,
+        "id": "acd1d9d7-9f20-9c2f-5082-48256a70d21a"
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "92ca9b9d-cdc0-8180-9fe3-6dee80a52c2d"
+   },
+   "6fadc2d2-1be3-7bbf-d6dd-4a3235f14489": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Alarmiranje",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "015d52ef-1c08-b17f-e55b-ae44bdd9f392",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "alarmiranje",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openInSeparateDialog": false,
+        "openInPopover": false
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "6fadc2d2-1be3-7bbf-d6dd-4a3235f14489"
+   },
+   "c22d75ca-d959-9adf-39a5-f74b61d3f36e": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Domov",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "644dd814-7e69-1b46-3728-75d36cf36578",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "default",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openInSeparateDialog": false,
+        "openInPopover": false
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "c22d75ca-d959-9adf-39a5-f74b61d3f36e"
+   },
+   "1fbe726e-5fe5-1515-38c7-45351758b9aa": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Cene elektrike",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "ef87dc96-4390-a556-463b-573c02728f9e",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": null,
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "1fbe726e-5fe5-1515-38c7-45351758b9aa"
+   },
+   "546636a8-a373-040d-bfb2-0e6bb5610af7": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Alarmiranje",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "438302a7-b845-6163-66d8-532e2c0c2dd9",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "alarmiranje",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openInSeparateDialog": false,
+        "openInPopover": false
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "546636a8-a373-040d-bfb2-0e6bb5610af7"
+   },
+   "d9178ea7-c9c4-83c0-58a1-8232f852f8fb": {
+    "typeFullFqn": "tenant.chatbot2",
+    "type": "latest",
+    "sizeX": 7.5,
+    "sizeY": 3,
+    "config": {
+     "datasources": [
+      {
+       "type": "device",
+       "name": "function",
+       "deviceId": "23a78dc0-8fd7-11f1-b714-4132923502b2",
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "message",
+         "type": "timeseries",
+         "label": "message",
+         "color": "#4caf50",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {
+      "cardHtml": "<div class='card'>HTML code here</div>",
+      "cardCss": ".card {\n    font-weight: bold;\n    font-size: 32px;\n    color: #999;\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}"
+     },
+     "title": "chatbot2",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    },
+    "row": 0,
+    "col": 0,
+    "id": "d9178ea7-c9c4-83c0-58a1-8232f852f8fb"
+   },
+   "6403e60e-2bce-c00a-db7e-ce0367d639b6": {
+    "typeFullFqn": "tenant.interactive_chart_prices3_copy",
+    "type": "timeseries",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "",
+       "entityAliasId": "242d0e9f-1d31-19bf-c723-fee824d3df39",
+       "dataKeys": [
+        {
+         "name": "price",
+         "type": "timeseries",
+         "label": "BSP",
+         "color": "#000000",
+         "settings": {},
+         "units": "€",
+         "decimals": 0,
+         "aggregationType": null,
+         "funcBody": null,
+         "usePostProcessing": null,
+         "postFuncBody": null
+        },
+        {
+         "name": "sun_percent",
+         "type": "timeseries",
+         "label": "sun_percent",
+         "color": "#F5DD00",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      },
+      {
+       "type": "device",
+       "deviceId": "01f564f0-cd16-11f1-95da-21a288838072",
+       "dataKeys": [
+        {
+         "name": "schedule_auto",
+         "type": "timeseries",
+         "label": "schedule_auto",
+         "color": "#f44336",
+         "settings": {}
+        },
+        {
+         "name": "SOC[%]",
+         "type": "timeseries",
+         "label": "SOC[%]",
+         "color": "#4CAF50",
+         "settings": {},
+         "aggregationType": null,
+         "units": null,
+         "decimals": null,
+         "funcBody": null,
+         "usePostProcessing": null,
+         "postFuncBody": null
+        },
+        {
+         "name": "max_discharge_power[kW]",
+         "type": "timeseries",
+         "label": "max_discharge_power[kW]",
+         "color": "#607d8b",
+         "settings": {}
+        },
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#CD93D7",
+         "settings": {}
+        },
+        {
+         "name": "forecast_consumption[kW]",
+         "type": "timeseries",
+         "label": "forecast_consumption[kW]",
+         "color": "#3f51b5",
+         "settings": {}
+        },
+        {
+         "name": "forecast_consumption_lower[kW]",
+         "type": "timeseries",
+         "label": "forecast_consumption_lower[kW]",
+         "color": "#e91e63",
+         "settings": {}
+        },
+        {
+         "name": "forecast_consumption_upper[kW]",
+         "type": "timeseries",
+         "label": "forecast_consumption_upper[kW]",
+         "color": "#ffeb3b",
+         "settings": {}
+        },
+        {
+         "name": "forecasted_soc[%]",
+         "type": "timeseries",
+         "label": "forecasted_soc[%]",
+         "color": "#03a9f4",
+         "settings": {}
+        },
+        {
+         "name": "consumption[kW]",
+         "type": "timeseries",
+         "label": "consumption[kW]",
+         "color": "#ff9800",
+         "settings": {}
+        },
+        {
+         "name": "forecast_grid[kW]",
+         "type": "timeseries",
+         "label": "forecast_grid[kW]",
+         "color": "#673ab7",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "showLegend": true,
+      "legendConfig": {
+       "direction": "column",
+       "position": "top",
+       "sortDataKeys": false,
+       "showMin": false,
+       "showMax": false,
+       "showAvg": true,
+       "showTotal": false,
+       "showLatest": false,
+       "valueFormat": null
+      },
+      "thresholds": [],
+      "dataZoom": true,
+      "stack": false,
+      "yAxis": {
+       "show": true,
+       "label": "",
+       "labelFont": {
+        "family": "Roboto",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600",
+        "lineHeight": "1"
+       },
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "position": "left",
+       "showTickLabels": true,
+       "tickLabelFont": {
+        "family": "Roboto",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400",
+        "lineHeight": "1"
+       },
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "showTicks": true,
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "showLine": true,
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "showSplitLines": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)"
+      },
+      "xAxis": {
+       "show": true,
+       "label": "",
+       "labelFont": {
+        "family": "Roboto",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600",
+        "lineHeight": "1"
+       },
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "position": "bottom",
+       "showTickLabels": true,
+       "tickLabelFont": {
+        "family": "Roboto",
+        "size": 10,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400",
+        "lineHeight": "1"
+       },
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "ticksFormat": {},
+       "showTicks": true,
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "showLine": true,
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "showSplitLines": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)"
+      },
+      "legendLabelFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400",
+       "lineHeight": "16px"
+      },
+      "legendLabelColor": "rgba(0, 0, 0, 0.76)",
+      "showTooltip": true,
+      "tooltipTrigger": "axis",
+      "tooltipValueFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500",
+       "lineHeight": "16px"
+      },
+      "tooltipValueColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipShowDate": true,
+      "tooltipDateFormat": {
+       "format": null,
+       "lastUpdateAgo": false,
+       "custom": false,
+       "auto": true,
+       "autoDateFormatSettings": {}
+      },
+      "tooltipDateFont": {
+       "family": "Roboto",
+       "size": 11,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400",
+       "lineHeight": "16px"
+      },
+      "tooltipDateColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipDateInterval": true,
+      "tooltipBackgroundColor": "rgba(255, 255, 255, 0.76)",
+      "tooltipBackgroundBlur": 4,
+      "background": {
+       "type": "color",
+       "color": "#fff",
+       "overlay": {
+        "enabled": false,
+        "color": "rgba(255,255,255,0.72)",
+        "blur": 3
+       }
+      },
+      "yAxes": {
+       "default": {
+        "units": null,
+        "decimals": 0,
+        "show": true,
+        "label": "",
+        "labelFont": {
+         "family": "Roboto",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "600",
+         "lineHeight": "1"
+        },
+        "labelColor": "rgba(0, 0, 0, 0.54)",
+        "position": "left",
+        "showTickLabels": true,
+        "tickLabelFont": {
+         "family": "Roboto",
+         "size": 12,
+         "sizeUnit": "px",
+         "style": "normal",
+         "weight": "400",
+         "lineHeight": "1"
+        },
+        "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+        "ticksFormatter": null,
+        "showTicks": true,
+        "ticksColor": "rgba(0, 0, 0, 0.54)",
+        "showLine": true,
+        "lineColor": "rgba(0, 0, 0, 0.54)",
+        "showSplitLines": true,
+        "splitLinesColor": "rgba(0, 0, 0, 0.12)",
+        "id": "default",
+        "order": 0,
+        "min": {
+         "type": "constant",
+         "value": null,
+         "entityAlias": null
+        },
+        "max": {
+         "type": "constant",
+         "value": null,
+         "entityAlias": null
+        }
+       }
+      },
+      "noAggregationBarWidthSettings": {
+       "strategy": "group",
+       "groupWidth": {
+        "relative": true,
+        "relativeWidth": 2,
+        "absoluteWidth": 1000
+       },
+       "barWidth": {
+        "relative": true,
+        "relativeWidth": 2,
+        "absoluteWidth": 1000
+       }
+      },
+      "animation": {
+       "animation": true,
+       "animationThreshold": 2000,
+       "animationDuration": 500,
+       "animationEasing": "cubicOut",
+       "animationDelay": 0,
+       "animationDurationUpdate": 300,
+       "animationEasingUpdate": "cubicOut",
+       "animationDelayUpdate": 0
+      },
+      "padding": "12px",
+      "comparisonEnabled": false,
+      "timeForComparison": "previousInterval",
+      "comparisonCustomIntervalValue": 7200000,
+      "comparisonXAxis": {
+       "show": true,
+       "label": "",
+       "labelFont": {
+        "family": "Roboto",
+        "size": 12,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "600",
+        "lineHeight": "1"
+       },
+       "labelColor": "rgba(0, 0, 0, 0.54)",
+       "position": "top",
+       "showTickLabels": true,
+       "tickLabelFont": {
+        "family": "Roboto",
+        "size": 10,
+        "sizeUnit": "px",
+        "style": "normal",
+        "weight": "400",
+        "lineHeight": "1"
+       },
+       "tickLabelColor": "rgba(0, 0, 0, 0.54)",
+       "ticksFormat": {},
+       "showTicks": true,
+       "ticksColor": "rgba(0, 0, 0, 0.54)",
+       "showLine": true,
+       "lineColor": "rgba(0, 0, 0, 0.54)",
+       "showSplitLines": true,
+       "splitLinesColor": "rgba(0, 0, 0, 0.12)"
+      },
+      "grid": {
+       "show": false,
+       "backgroundColor": null,
+       "borderWidth": 1,
+       "borderColor": "#ccc"
+      },
+      "legendColumnTitleFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400",
+       "lineHeight": "16px"
+      },
+      "legendColumnTitleColor": "rgba(0, 0, 0, 0.38)",
+      "legendValueFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "500",
+       "lineHeight": "16px"
+      },
+      "legendValueColor": "rgba(0, 0, 0, 0.87)",
+      "tooltipLabelFont": {
+       "family": "Roboto",
+       "size": 12,
+       "sizeUnit": "px",
+       "style": "normal",
+       "weight": "400",
+       "lineHeight": "16px"
+      },
+      "tooltipLabelColor": "rgba(0, 0, 0, 0.76)",
+      "tooltipHideZeroValues": null,
+      "tooltipStackedShowTotal": false
+     },
+     "title": "interactive chart prices",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "titleStyle": null,
+     "mobileHeight": null,
+     "configMode": "advanced",
+     "actions": {},
+     "showTitleIcon": false,
+     "titleIcon": "thermostat",
+     "iconColor": "#1F6BDD",
+     "useDashboardTimewindow": false,
+     "titleFont": {
+      "size": 16,
+      "sizeUnit": "px",
+      "family": "Roboto",
+      "weight": "500",
+      "style": "normal",
+      "lineHeight": "24px"
+     },
+     "titleColor": "rgba(0, 0, 0, 0.87)",
+     "titleTooltip": "",
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "units": "",
+     "decimals": null,
+     "noDataDisplayMessage": "",
+     "margin": "0px",
+     "borderRadius": "0px",
+     "iconSize": "0px",
+     "timewindowStyle": {
+      "showIcon": false,
+      "iconSize": "24px",
+      "icon": null,
+      "iconPosition": "left",
+      "font": {
+       "size": 12,
+       "sizeUnit": "px",
+       "family": "Roboto",
+       "weight": "400",
+       "style": "normal",
+       "lineHeight": "16px"
+      },
+      "color": "rgba(0, 0, 0, 0.38)",
+      "displayTypePrefix": true
+     },
+     "timewindow": {
+      "selectedTab": 0,
+      "realtime": {
+       "realtimeType": 1,
+       "quickInterval": "CURRENT_DAY"
+      },
+      "aggregation": {
+       "type": "NONE",
+       "limit": 50000
+      }
+     },
+     "displayTimewindow": true,
+     "enableDataExport": false
+    },
+    "row": 0,
+    "col": 0,
+    "id": "6403e60e-2bce-c00a-db7e-ce0367d639b6"
+   },
+   "33e9cafd-e7ce-f190-98e3-bb9a3c7eb9ff": {
+    "typeFullFqn": "tenant.energy_mode_copy",
+    "type": "latest",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "device",
+       "name": "",
+       "deviceId": "23a78dc0-8fd7-11f1-b714-4132923502b2",
+       "dataKeys": [
+        {
+         "name": "schedule_mode",
+         "type": "attribute",
+         "label": "Način delovanja",
+         "color": "#1565c0",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "rgba(0, 0, 0, 0)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {},
+     "title": "Energy mode",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "titleStyle": null,
+     "mobileHeight": null,
+     "configMode": "advanced",
+     "actions": {},
+     "showTitleIcon": false,
+     "titleIcon": "thermostat",
+     "iconColor": "#1F6BDD",
+     "titleFont": {
+      "size": 16,
+      "sizeUnit": "px",
+      "family": "Roboto",
+      "weight": "500",
+      "style": "normal",
+      "lineHeight": "24px"
+     },
+     "titleColor": "rgba(0, 0, 0, 0.87)",
+     "titleTooltip": "",
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "units": "",
+     "decimals": null,
+     "noDataDisplayMessage": "",
+     "margin": "0px",
+     "borderRadius": "0px",
+     "iconSize": "0px",
+     "timewindowStyle": {
+      "showIcon": false,
+      "iconSize": "24px",
+      "icon": null,
+      "iconPosition": "left",
+      "font": {
+       "size": 12,
+       "sizeUnit": "px",
+       "family": "Roboto",
+       "weight": "400",
+       "style": "normal",
+       "lineHeight": "16px"
+      },
+      "color": "rgba(0, 0, 0, 0.38)",
+      "displayTypePrefix": true
+     },
+     "enableDataExport": false
+    },
+    "row": 0,
+    "col": 0,
+    "id": "33e9cafd-e7ce-f190-98e3-bb9a3c7eb9ff"
+   },
+   "81fbee09-ff34-4dcb-8c25-15859a6cb312": {
+    "id": "81fbee09-ff34-4dcb-8c25-15859a6cb312",
+    "typeFullFqn": "tenant.cene_elektrike_copy",
+    "type": "latest",
+    "sizeX": 24,
+    "sizeY": 9,
+    "row": 0,
+    "col": 0,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "",
+       "entityAliasId": "242d0e9f-1d31-19bf-c723-fee824d3df39",
+       "dataKeys": [
+        {
+         "name": "price",
+         "type": "timeseries",
+         "label": "price",
+         "color": "#4A7DB0",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "#fff",
+     "padding": "0px",
+     "settings": {},
+     "title": "Cene elektrike",
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    }
+   },
+   "b74f85c6-9a22-8c77-b445-8dc644992982": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Domov",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "basic",
+     "actions": {
+      "click": [
+       {
+        "id": "644dd814-7e69-1b46-3728-75d36cf36578",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "default",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openInSeparateDialog": false,
+        "openInPopover": false
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "b74f85c6-9a22-8c77-b445-8dc644992982"
+   },
+   "1be4f6c0-26d3-e461-c054-949615afb861": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Cene elektrike",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "name": "onClick",
+        "icon": "more_horiz",
+        "useShowWidgetActionFunction": null,
+        "showWidgetActionFunction": "return true;",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "rezim_polnjenja",
+        "setEntityId": true,
+        "stateEntityParamName": null,
+        "openRightLayout": false,
+        "openInSeparateDialog": false,
+        "openInPopover": false,
+        "id": "acd1d9d7-9f20-9c2f-5082-48256a70d21a"
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "1be4f6c0-26d3-e461-c054-949615afb861"
+   },
+   "8619cd1d-0ba4-286b-1a0d-374add6cbb40": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Alarmiranje",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "015d52ef-1c08-b17f-e55b-ae44bdd9f392",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": null,
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "8619cd1d-0ba4-286b-1a0d-374add6cbb40"
+   },
+   "b301187c-1386-6273-f2d2-83eb690c83c8": {
+    "typeFullFqn": "tenant.chatbot2",
+    "type": "latest",
+    "sizeX": 7.5,
+    "sizeY": 3,
+    "config": {
+     "datasources": [
+      {
+       "type": "device",
+       "name": "function",
+       "deviceId": "23a78dc0-8fd7-11f1-b714-4132923502b2",
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "message",
+         "type": "timeseries",
+         "label": "message",
+         "color": "#4caf50",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {
+      "cardHtml": "<div class='card'>HTML code here</div>",
+      "cardCss": ".card {\n    font-weight: bold;\n    font-size: 32px;\n    color: #999;\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}"
+     },
+     "title": "chatbot2",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    },
+    "row": 0,
+    "col": 0,
+    "id": "b301187c-1386-6273-f2d2-83eb690c83c8"
+   },
+   "48e206b5-e946-4e36-ac5e-43ca8ab6b372": {
+    "id": "48e206b5-e946-4e36-ac5e-43ca8ab6b372",
+    "typeFullFqn": "tenant.alarmiranje",
+    "type": "latest",
+    "sizeX": 24,
+    "sizeY": 13,
+    "row": 0,
+    "col": 0,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "",
+       "entityAliasId": "dc0a096f-b746-11e9-e78b-9ac7e7926ff2",
+       "dataKeys": [
+        {
+         "name": "active",
+         "type": "attribute",
+         "label": "active",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "#f4f5f7",
+     "padding": "0px",
+     "settings": {},
+     "title": "Alarmiranje",
+     "dropShadow": false,
+     "enableFullscreen": true,
+     "showTitleIcon": false,
+     "titleTooltip": "",
+     "enableDataExport": true,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    }
+   },
+   "5675b5c5-dbd8-4da5-ac34-3f80c84ed84a": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Režimi",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "0ea96768-d5f6-401b-a0c0-2d38ed10b794",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "regime",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "5675b5c5-dbd8-4da5-ac34-3f80c84ed84a"
+   },
+   "2e441919-f6bc-4a18-ac83-6c4553f4521f": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Režimi",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "92705dac-07c6-4959-bc8b-2fdd703e3eb8",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "regime",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "2e441919-f6bc-4a18-ac83-6c4553f4521f"
+   },
+   "67938c07-38da-4eca-aa39-4783444ea1c0": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Režimi",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "a97413b5-b60f-44e0-95de-eabbf8a1c9aa",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "regime",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "67938c07-38da-4eca-aa39-4783444ea1c0"
+   },
+   "fae99719-be32-414c-88e3-582c55256b06": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Domov",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "f8836986-4f90-435c-bca1-5d78614ae273",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "default",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "fae99719-be32-414c-88e3-582c55256b06"
+   },
+   "daadb54a-3b72-4ca2-8ad6-97671745b18f": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Cene elektrike",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "b67abad7-75b2-4ef0-81ce-4adafe2347b8",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "rezim_polnjenja",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "daadb54a-3b72-4ca2-8ad6-97671745b18f"
+   },
+   "ea4acff8-f9c8-4244-b824-9d2c0350dda2": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Alarmiranje",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "df0b394b-73a8-4b64-bb86-3e81f1ff49e0",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "alarmiranje",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "ea4acff8-f9c8-4244-b824-9d2c0350dda2"
+   },
+   "09cf4bc9-b645-49db-bac5-b45e5a5cd102": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Režimi",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "912c08da-7936-43cc-85cf-97d58111d103",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": null,
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "09cf4bc9-b645-49db-bac5-b45e5a5cd102"
+   },
+   "c9ba7ae1-3327-41e5-bb25-26f3660a03bb": {
+    "typeFullFqn": "tenant.rezimi_2_copy",
+    "type": "latest",
+    "sizeX": 7.5,
+    "sizeY": 3,
+    "config": {
+     "datasources": [
+      {
+       "type": "device",
+       "name": "",
+       "deviceId": "2d9f47f0-8fd7-11f1-b714-4132923502b2",
+       "dataKeys": [
+        {
+         "name": "device_energy_protocol",
+         "type": "attribute",
+         "label": "device_energy_protocol",
+         "color": "#2196f3",
+         "settings": {},
+         "aggregationType": null,
+         "units": null,
+         "decimals": null,
+         "funcBody": null,
+         "usePostProcessing": null,
+         "postFuncBody": null
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "#fff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "title": "rezimi 2",
+     "decimals": null,
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    },
+    "row": 0,
+    "col": 0,
+    "id": "c9ba7ae1-3327-41e5-bb25-26f3660a03bb"
+   },
+   "2f3d25ae-f785-46ca-819e-161d3dbe1464": {
+    "typeFullFqn": "tenant.chatbot2",
+    "type": "latest",
+    "sizeX": 7.5,
+    "sizeY": 3,
+    "config": {
+     "datasources": [
+      {
+       "type": "device",
+       "name": "function",
+       "deviceId": "23a78dc0-8fd7-11f1-b714-4132923502b2",
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "message",
+         "type": "timeseries",
+         "label": "message",
+         "color": "#4caf50",
+         "settings": {}
+        }
+       ],
+       "alarmFilterConfig": {
+        "statusList": [
+         "ACTIVE"
+        ]
+       }
+      }
+     ],
+     "showTitle": false,
+     "backgroundColor": "rgb(255, 255, 255)",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {
+      "cardHtml": "<div class='card'>HTML code here</div>",
+      "cardCss": ".card {\n    font-weight: bold;\n    font-size: 32px;\n    color: #999;\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}"
+     },
+     "title": "chatbot2",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": ""
+    },
+    "row": 0,
+    "col": 0,
+    "id": "2f3d25ae-f785-46ca-819e-161d3dbe1464"
+   }
+  },
+  "states": {
+   "default": {
+    "name": "scada2",
+    "root": true,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "b1e6d74c-ed00-301d-7a15-444a2db1223e": {
+        "sizeX": 10,
+        "sizeY": 7,
+        "row": 3,
+        "col": 7,
+        "resizable": true,
+        "mobileOrder": 5
+       },
+       "d65d1fa4-4821-b9f4-3ea3-5beababe30ec": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 0
+       },
+       "92ca9b9d-cdc0-8180-9fe3-6dee80a52c2d": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3,
+        "resizable": true,
+        "mobileOrder": 1
+       },
+       "6fadc2d2-1be3-7bbf-d6dd-4a3235f14489": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 6,
+        "resizable": true,
+        "mobileOrder": 2
+       },
+       "d9178ea7-c9c4-83c0-58a1-8232f852f8fb": {
+        "sizeX": 1,
+        "sizeY": 1,
+        "row": 21,
+        "col": 0
+       },
+       "6403e60e-2bce-c00a-db7e-ce0367d639b6": {
+        "sizeX": 24,
+        "sizeY": 11,
+        "mobileHeight": null,
+        "row": 10,
+        "col": 0
+       },
+       "33e9cafd-e7ce-f190-98e3-bb9a3c7eb9ff": {
+        "sizeX": 8,
+        "sizeY": 2,
+        "mobileHeight": null,
+        "row": 1,
+        "col": 8
+       },
+       "5675b5c5-dbd8-4da5-ac34-3f80c84ed84a": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 1,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 3
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#FEFEFE",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#FEFEFE",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        },
+        "widgets": {
+         "b1e6d74c-ed00-301d-7a15-444a2db1223e": {
+          "col": 0,
+          "row": 14,
+          "sizeX": 24,
+          "sizeY": 17
+         },
+         "d65d1fa4-4821-b9f4-3ea3-5beababe30ec": {
+          "col": 0,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "92ca9b9d-cdc0-8180-9fe3-6dee80a52c2d": {
+          "col": 8,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "6fadc2d2-1be3-7bbf-d6dd-4a3235f14489": {
+          "col": 16,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "d9178ea7-c9c4-83c0-58a1-8232f852f8fb": {
+          "col": 0,
+          "row": 82,
+          "sizeX": 1,
+          "sizeY": 1
+         },
+         "6403e60e-2bce-c00a-db7e-ce0367d639b6": {
+          "col": 0,
+          "row": 31,
+          "sizeX": 24,
+          "sizeY": 54
+         },
+         "33e9cafd-e7ce-f190-98e3-bb9a3c7eb9ff": {
+          "col": 0,
+          "row": 6,
+          "sizeX": 24,
+          "sizeY": 8
+         },
+         "5675b5c5-dbd8-4da5-ac34-3f80c84ed84a": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 3,
+          "col": 0
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "rezim_polnjenja": {
+    "name": "rezim_polnjenja",
+    "root": false,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "c22d75ca-d959-9adf-39a5-f74b61d3f36e": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0
+       },
+       "1fbe726e-5fe5-1515-38c7-45351758b9aa": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3
+       },
+       "546636a8-a373-040d-bfb2-0e6bb5610af7": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 6
+       },
+       "81fbee09-ff34-4dcb-8c25-15859a6cb312": {
+        "col": 0,
+        "row": 2,
+        "sizeX": 24,
+        "sizeY": 11
+       },
+       "2e441919-f6bc-4a18-ac83-6c4553f4521f": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 1,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 3
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#FEFEFE",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#FEFEFE",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        },
+        "widgets": {
+         "c22d75ca-d959-9adf-39a5-f74b61d3f36e": {
+          "col": 0,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "1fbe726e-5fe5-1515-38c7-45351758b9aa": {
+          "col": 8,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "546636a8-a373-040d-bfb2-0e6bb5610af7": {
+          "col": 16,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "81fbee09-ff34-4dcb-8c25-15859a6cb312": {
+          "col": 0,
+          "row": 6,
+          "sizeX": 24,
+          "sizeY": 60
+         },
+         "2e441919-f6bc-4a18-ac83-6c4553f4521f": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 3,
+          "col": 0
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "alarmiranje": {
+    "name": "alarmiranje",
+    "root": false,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "b74f85c6-9a22-8c77-b445-8dc644992982": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0
+       },
+       "1be4f6c0-26d3-e461-c054-949615afb861": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3
+       },
+       "8619cd1d-0ba4-286b-1a0d-374add6cbb40": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 6
+       },
+       "b301187c-1386-6273-f2d2-83eb690c83c8": {
+        "sizeX": 1,
+        "sizeY": 1,
+        "row": 41,
+        "col": 0,
+        "mobileOrder": 3
+       },
+       "48e206b5-e946-4e36-ac5e-43ca8ab6b372": {
+        "col": 0,
+        "row": 2,
+        "sizeX": 24,
+        "sizeY": 31,
+        "mobileHeight": 16,
+        "mobileOrder": 1
+       },
+       "67938c07-38da-4eca-aa39-4783444ea1c0": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 1,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 3
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#FEFEFE",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#FEFEFE",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        },
+        "widgets": {
+         "b74f85c6-9a22-8c77-b445-8dc644992982": {
+          "col": 0,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "1be4f6c0-26d3-e461-c054-949615afb861": {
+          "col": 8,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "8619cd1d-0ba4-286b-1a0d-374add6cbb40": {
+          "col": 16,
+          "row": 0,
+          "sizeX": 8,
+          "sizeY": 3
+         },
+         "b301187c-1386-6273-f2d2-83eb690c83c8": {
+          "col": 0,
+          "row": 203,
+          "sizeX": 1,
+          "sizeY": 1
+         },
+         "48e206b5-e946-4e36-ac5e-43ca8ab6b372": {
+          "col": 0,
+          "row": 6,
+          "sizeX": 24,
+          "sizeY": 80
+         },
+         "67938c07-38da-4eca-aa39-4783444ea1c0": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 3,
+          "col": 0
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "regime": {
+    "name": "regime",
+    "root": false,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "fae99719-be32-414c-88e3-582c55256b06": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 0
+       },
+       "daadb54a-3b72-4ca2-8ad6-97671745b18f": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3,
+        "resizable": true,
+        "mobileOrder": 1
+       },
+       "ea4acff8-f9c8-4244-b824-9d2c0350dda2": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 6,
+        "resizable": true,
+        "mobileOrder": 2
+       },
+       "09cf4bc9-b645-49db-bac5-b45e5a5cd102": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 1,
+        "col": 0,
+        "resizable": true,
+        "mobileOrder": 3
+       },
+       "c9ba7ae1-3327-41e5-bb25-26f3660a03bb": {
+        "sizeX": 24,
+        "sizeY": 9,
+        "row": 2,
+        "col": 0,
+        "mobileOrder": 4
+       },
+       "2f3d25ae-f785-46ca-819e-161d3dbe1464": {
+        "sizeX": 1,
+        "sizeY": 1,
+        "row": 11,
+        "col": 0
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#FEFEFE",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#FEFEFE",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        },
+        "widgets": {
+         "fae99719-be32-414c-88e3-582c55256b06": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 0,
+          "col": 0
+         },
+         "daadb54a-3b72-4ca2-8ad6-97671745b18f": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 0,
+          "col": 8
+         },
+         "ea4acff8-f9c8-4244-b824-9d2c0350dda2": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 0,
+          "col": 16
+         },
+         "09cf4bc9-b645-49db-bac5-b45e5a5cd102": {
+          "sizeX": 8,
+          "sizeY": 3,
+          "row": 3,
+          "col": 0
+         },
+         "c9ba7ae1-3327-41e5-bb25-26f3660a03bb": {
+          "sizeX": 24,
+          "sizeY": 84,
+          "row": 6,
+          "col": 0
+         },
+         "2f3d25ae-f785-46ca-819e-161d3dbe1464": {
+          "col": 0,
+          "row": 90,
+          "sizeX": 1,
+          "sizeY": 1
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "entityAliases": {
+   "242d0e9f-1d31-19bf-c723-fee824d3df39": {
+    "id": "242d0e9f-1d31-19bf-c723-fee824d3df39",
+    "alias": "entsoe",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "ASSET",
+      "id": "62720200-a29d-11f1-b7f5-15bc125d53d2"
+     }
+    }
+   },
+   "7f871279-9458-90dd-6d70-61aa88005e01": {
+    "id": "7f871279-9458-90dd-6d70-61aa88005e01",
+    "alias": "AggDevice",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "6d98a950-9a18-11f1-b7f5-15bc125d53d2"
+     }
+    }
+   },
+   "dc0a096f-b746-11e9-e78b-9ac7e7926ff2": {
+    "id": "dc0a096f-b746-11e9-e78b-9ac7e7926ff2",
+    "alias": "All devices",
+    "filter": {
+     "type": "entityGroup",
+     "resolveMultiple": true,
+     "groupStateEntity": false,
+     "stateEntityParamName": null,
+     "defaultStateGroupType": "DEVICE",
+     "defaultStateEntityGroup": null,
+     "groupType": "DEVICE",
+     "entityGroup": "d5eef460-8fd1-11f1-b714-4132923502b2"
+    }
+   }
+  },
+  "filters": {},
+  "timewindow": {
+   "selectedTab": 0,
+   "realtime": {
+    "realtimeType": 0,
+    "timewindowMs": 3600000
+   },
+   "aggregation": {
+    "type": "NONE",
+    "limit": 50000
+   }
+  },
+  "settings": {
+   "stateControllerId": "entity",
+   "showTitle": false,
+   "showDashboardsSelect": true,
+   "showEntitiesSelect": true,
+   "showDashboardTimewindow": true,
+   "showDashboardExport": true,
+   "toolbarAlwaysOpen": true
+  }
+ },
+ "name": "scada28.10-COPY",
+ "resources": null,
+ "id": {
+  "entityType": "DASHBOARD",
+  "id": "f8054ed0-d29a-11f1-95da-21a288838072"
+ },
+ "createdTime": 1793169845309,
+ "tenantId": {
+  "entityType": "TENANT",
+  "id": "5165e530-8f1a-11f1-b714-4132923502b2"
+ },
+ "customerId": null,
+ "assignedCustomers": null,
+ "externalId": null,
+ "version": 6,
+ "ownerId": {
+  "entityType": "TENANT",
+  "id": "5165e530-8f1a-11f1-b714-4132923502b2"
+ }
+}

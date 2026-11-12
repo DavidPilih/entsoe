@@ -1,0 +1,1416 @@
+{
+ "title": "scada4.11-COPY",
+ "image": null,
+ "mobileHide": false,
+ "mobileOrder": null,
+ "configuration": {
+  "description": "",
+  "widgets": {
+   "f0c9733d-2e14-5e9e-ba43-e58159cca832": {
+    "id": "f0c9733d-2e14-5e9e-ba43-e58159cca832",
+    "typeFullFqn": "tenant.domzale_energy_flow",
+    "type": "latest",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "P3",
+       "entityAliasId": "02805704-42f3-581d-879b-13a0b29c897a",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P3 rezerva",
+       "entityAliasId": "fcd4ec93-3e41-5984-a8cf-03957f48b316",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P2",
+       "entityAliasId": "b4b34477-3382-5350-8d57-8eeef1a459a3",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P2 rezerva",
+       "entityAliasId": "fe35076c-6450-5ff9-81e3-1cb981f34ff1",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce",
+       "entityAliasId": "1d7086cb-c8c6-59c3-8a9d-8bf60343b23c",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija",
+       "entityAliasId": "d21a0e86-3547-5e1e-ae2e-5d8553afe7f1",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "SOC[%]",
+         "type": "timeseries",
+         "label": "SOC[%]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "title": "Tok energije",
+     "backgroundColor": "#ffffff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "borderRadius": "6px",
+     "widgetStyle": {},
+     "actions": {}
+    }
+   },
+   "d6a95cc2-f82b-5550-b1d9-5ca6eb4a297c": {
+    "id": "d6a95cc2-f82b-5550-b1d9-5ca6eb4a297c",
+    "typeFullFqn": "tenant.domzale_kpi_cards",
+    "type": "latest",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "P3",
+       "entityAliasId": "02805704-42f3-581d-879b-13a0b29c897a",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P3 rezerva",
+       "entityAliasId": "fcd4ec93-3e41-5984-a8cf-03957f48b316",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce",
+       "entityAliasId": "1d7086cb-c8c6-59c3-8a9d-8bf60343b23c",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "inverters_rated_power[kW]",
+         "type": "timeseries",
+         "label": "inverters_rated_power[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "devices_in_comm_fault_state[]",
+         "type": "timeseries",
+         "label": "devices_in_comm_fault_state[]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija",
+       "entityAliasId": "d21a0e86-3547-5e1e-ae2e-5d8553afe7f1",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "SOC[%]",
+         "type": "timeseries",
+         "label": "SOC[%]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "EnergyManager",
+       "entityAliasId": "386cfe14-84c7-5247-b51b-df54870654af",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "state",
+         "type": "timeseries",
+         "label": "state",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "effective_state",
+         "type": "timeseries",
+         "label": "effective_state",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "running",
+         "type": "timeseries",
+         "label": "running",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "error",
+         "type": "timeseries",
+         "label": "error",
+         "color": "#2196f3",
+         "settings": {}
+        },
+        {
+         "name": "current_price[EUR_MWh]",
+         "type": "timeseries",
+         "label": "current_price[EUR_MWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "title": "Kartice",
+     "backgroundColor": "#ffffff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "borderRadius": "6px",
+     "widgetStyle": {},
+     "actions": {}
+    }
+   },
+   "6506d615-1e73-5407-bba5-ef88e687ce3c": {
+    "id": "6506d615-1e73-5407-bba5-ef88e687ce3c",
+    "typeFullFqn": "tenant.domzale_power_chart",
+    "type": "latest",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "P3",
+       "entityAliasId": "02805704-42f3-581d-879b-13a0b29c897a",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P3 rezerva",
+       "entityAliasId": "fcd4ec93-3e41-5984-a8cf-03957f48b316",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P2",
+       "entityAliasId": "b4b34477-3382-5350-8d57-8eeef1a459a3",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "power_active_total[kW]",
+         "type": "timeseries",
+         "label": "power_active_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce",
+       "entityAliasId": "1d7086cb-c8c6-59c3-8a9d-8bf60343b23c",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "active_power_total[kW]",
+         "type": "timeseries",
+         "label": "active_power_total[kW]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija",
+       "entityAliasId": "d21a0e86-3547-5e1e-ae2e-5d8553afe7f1",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "SOC[%]",
+         "type": "timeseries",
+         "label": "SOC[%]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "title": "Moči danes",
+     "backgroundColor": "#ffffff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "borderRadius": "6px",
+     "widgetStyle": {},
+     "actions": {}
+    }
+   },
+   "409add91-96fc-5c0d-ae64-10d84911da85": {
+    "id": "409add91-96fc-5c0d-ae64-10d84911da85",
+    "typeFullFqn": "tenant.domzale_obracun",
+    "type": "latest",
+    "sizeX": 8,
+    "sizeY": 5,
+    "config": {
+     "datasources": [
+      {
+       "type": "entity",
+       "name": "P3",
+       "entityAliasId": "02805704-42f3-581d-879b-13a0b29c897a",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "import_active_energy_total[kWh]",
+         "type": "timeseries",
+         "label": "import_active_energy_total[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P3 rezerva",
+       "entityAliasId": "fcd4ec93-3e41-5984-a8cf-03957f48b316",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "import_active_energy_total[kWh]",
+         "type": "timeseries",
+         "label": "import_active_energy_total[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "P2",
+       "entityAliasId": "b4b34477-3382-5350-8d57-8eeef1a459a3",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "import_active_energy_total[kWh]",
+         "type": "timeseries",
+         "label": "import_active_energy_total[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce G1",
+       "entityAliasId": "6cc67fe9-fd63-506f-9863-6ea6c4224453",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "exported_active_energy[kWh]",
+         "type": "timeseries",
+         "label": "exported_active_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce G2",
+       "entityAliasId": "3bc32ace-6a45-5fcc-bda1-84ba7e07b662",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "exported_active_energy[kWh]",
+         "type": "timeseries",
+         "label": "exported_active_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce G3",
+       "entityAliasId": "9d68e85d-5c37-518d-9517-76601b0cc2f3",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "exported_active_energy[kWh]",
+         "type": "timeseries",
+         "label": "exported_active_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Sonce G4",
+       "entityAliasId": "68228d4d-bf2f-582a-98f8-4b419987f191",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "exported_active_energy[kWh]",
+         "type": "timeseries",
+         "label": "exported_active_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija U1",
+       "entityAliasId": "ac864494-8421-5842-86c1-415873ada758",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "imported_activ_energy[kWh]",
+         "type": "timeseries",
+         "label": "imported_activ_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija U2",
+       "entityAliasId": "d8fec408-38b0-5b0f-8da8-7650a9b89123",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "imported_activ_energy[kWh]",
+         "type": "timeseries",
+         "label": "imported_activ_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija U3",
+       "entityAliasId": "8e957982-ad66-5585-8579-7ff169355878",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "imported_activ_energy[kWh]",
+         "type": "timeseries",
+         "label": "imported_activ_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      },
+      {
+       "type": "entity",
+       "name": "Baterija U4",
+       "entityAliasId": "e3702c0d-d25f-594a-84e8-c53fdf435f0d",
+       "filterId": null,
+       "dataKeys": [
+        {
+         "name": "imported_activ_energy[kWh]",
+         "type": "timeseries",
+         "label": "imported_activ_energy[kWh]",
+         "color": "#2196f3",
+         "settings": {}
+        }
+       ]
+      }
+     ],
+     "showTitle": false,
+     "title": "Obračun",
+     "backgroundColor": "#ffffff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "8px",
+     "settings": {},
+     "dropShadow": true,
+     "enableFullscreen": true,
+     "borderRadius": "6px",
+     "widgetStyle": {},
+     "actions": {}
+    }
+   },
+   "e4960083-838f-53e6-8933-ccf9e8c52c3b": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Pregled",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "374f1c2a-5997-513f-b2ac-57d80b22485f",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "default",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "e4960083-838f-53e6-8933-ccf9e8c52c3b"
+   },
+   "0d4a8209-9dc3-5740-bd9b-3f10912e224d": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Obračun",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "ac183d27-8095-5d1d-8ff2-af877f132fd4",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "obracun",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "0d4a8209-9dc3-5740-bd9b-3f10912e224d"
+   },
+   "70634ed4-37d8-5061-904a-861d146ea148": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Pregled",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "5d71dd1b-72c6-50aa-b831-fd5ae62dfb96",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "default",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "70634ed4-37d8-5061-904a-861d146ea148"
+   },
+   "7effa67a-f135-5f1c-8625-2aa270659d4b": {
+    "typeFullFqn": "system.action_button",
+    "type": "latest",
+    "sizeX": 3,
+    "sizeY": 1,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "backgroundColor": "#FFFFFF01",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {
+      "activatedState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "disabledState": {
+       "action": "DO_NOTHING",
+       "defaultValue": false,
+       "getAttribute": {
+        "key": "state",
+        "scope": null
+       },
+       "getTimeSeries": {
+        "key": "state"
+       },
+       "getAlarmStatus": {
+        "severityList": null,
+        "typeList": null
+       },
+       "dataToValue": {
+        "type": "NONE",
+        "compareToValue": true,
+        "dataToValueFunction": "/* Should return boolean value */\nreturn data;"
+       }
+      },
+      "appearance": {
+       "type": "filled",
+       "showLabel": true,
+       "label": "Obračun",
+       "showIcon": false,
+       "icon": "home",
+       "iconSize": 24,
+       "iconSizeUnit": "px",
+       "mainColor": "#2F5D8A",
+       "backgroundColor": "#FFFFFF",
+       "autoScale": true,
+       "customStyle": {
+        "enabled": null,
+        "hovered": null,
+        "pressed": null,
+        "activated": null,
+        "disabled": null
+       }
+      }
+     },
+     "title": "Action button",
+     "showTitleIcon": false,
+     "iconColor": "rgba(0, 0, 0, 0.87)",
+     "iconSize": "24px",
+     "titleTooltip": "",
+     "dropShadow": false,
+     "enableFullscreen": false,
+     "enableDataExport": false,
+     "widgetStyle": {},
+     "titleStyle": {
+      "fontSize": "16px",
+      "fontWeight": 400
+     },
+     "showLegend": false,
+     "widgetCss": "",
+     "pageSize": 1024,
+     "noDataDisplayMessage": "",
+     "borderRadius": "4px",
+     "configMode": "advanced",
+     "actions": {
+      "click": [
+       {
+        "id": "26adbf6d-cdbb-53e5-b545-147e8452dfb9",
+        "name": "onClick",
+        "icon": "more_horiz",
+        "type": "updateDashboardState",
+        "targetDashboardStateId": "obracun",
+        "openRightLayout": false,
+        "setEntityId": true,
+        "stateEntityParamName": null
+       }
+      ]
+     }
+    },
+    "row": 0,
+    "col": 0,
+    "id": "7effa67a-f135-5f1c-8625-2aa270659d4b"
+   }
+  },
+  "states": {
+   "default": {
+    "name": "Pregled",
+    "root": true,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "e4960083-838f-53e6-8933-ccf9e8c52c3b": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0,
+        "mobileOrder": 0
+       },
+       "0d4a8209-9dc3-5740-bd9b-3f10912e224d": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3,
+        "mobileOrder": 1
+       },
+       "d6a95cc2-f82b-5550-b1d9-5ca6eb4a297c": {
+        "sizeX": 24,
+        "sizeY": 2,
+        "row": 1,
+        "col": 0,
+        "mobileOrder": 2
+       },
+       "f0c9733d-2e14-5e9e-ba43-e58159cca832": {
+        "sizeX": 10,
+        "sizeY": 6,
+        "row": 3,
+        "col": 0,
+        "mobileOrder": 3
+       },
+       "6506d615-1e73-5407-bba5-ef88e687ce3c": {
+        "sizeX": 14,
+        "sizeY": 6,
+        "row": 3,
+        "col": 10,
+        "mobileOrder": 4
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#F4F6F9",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "widgets": {
+         "e4960083-838f-53e6-8933-ccf9e8c52c3b": {
+          "sizeX": 12,
+          "sizeY": 3,
+          "row": 0,
+          "col": 0
+         },
+         "0d4a8209-9dc3-5740-bd9b-3f10912e224d": {
+          "sizeX": 12,
+          "sizeY": 3,
+          "row": 0,
+          "col": 12
+         },
+         "d6a95cc2-f82b-5550-b1d9-5ca6eb4a297c": {
+          "sizeX": 24,
+          "sizeY": 9,
+          "row": 3,
+          "col": 0
+         },
+         "f0c9733d-2e14-5e9e-ba43-e58159cca832": {
+          "sizeX": 24,
+          "sizeY": 10,
+          "row": 12,
+          "col": 0
+         },
+         "6506d615-1e73-5407-bba5-ef88e687ce3c": {
+          "sizeX": 24,
+          "sizeY": 14,
+          "row": 22,
+          "col": 0
+         }
+        },
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#F4F6F9",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        }
+       }
+      }
+     }
+    }
+   },
+   "obracun": {
+    "name": "Obračun",
+    "root": false,
+    "layouts": {
+     "main": {
+      "widgets": {
+       "70634ed4-37d8-5061-904a-861d146ea148": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 0,
+        "mobileOrder": 0
+       },
+       "7effa67a-f135-5f1c-8625-2aa270659d4b": {
+        "sizeX": 3,
+        "sizeY": 1,
+        "row": 0,
+        "col": 3,
+        "mobileOrder": 1
+       },
+       "409add91-96fc-5c0d-ae64-10d84911da85": {
+        "sizeX": 24,
+        "sizeY": 10,
+        "row": 1,
+        "col": 0,
+        "mobileOrder": 2
+       }
+      },
+      "gridSettings": {
+       "layoutType": "default",
+       "backgroundColor": "#F4F6F9",
+       "columns": 24,
+       "margin": 10,
+       "outerMargin": true,
+       "backgroundSizeMode": "100%",
+       "minColumns": 24,
+       "viewFormat": "grid",
+       "autoFillHeight": false,
+       "rowHeight": 70,
+       "mobileAutoFillHeight": false,
+       "mobileRowHeight": 70
+      },
+      "breakpoints": {
+       "xs": {
+        "widgets": {
+         "70634ed4-37d8-5061-904a-861d146ea148": {
+          "sizeX": 12,
+          "sizeY": 3,
+          "row": 0,
+          "col": 0
+         },
+         "7effa67a-f135-5f1c-8625-2aa270659d4b": {
+          "sizeX": 12,
+          "sizeY": 3,
+          "row": 0,
+          "col": 12
+         },
+         "409add91-96fc-5c0d-ae64-10d84911da85": {
+          "sizeX": 24,
+          "sizeY": 36,
+          "row": 3,
+          "col": 0
+         }
+        },
+        "gridSettings": {
+         "layoutType": "default",
+         "backgroundColor": "#F4F6F9",
+         "columns": 24,
+         "margin": 8,
+         "outerMargin": true,
+         "backgroundSizeMode": "100%",
+         "minColumns": 24,
+         "viewFormat": "grid",
+         "autoFillHeight": false,
+         "rowHeight": 30,
+         "mobileAutoFillHeight": false,
+         "mobileRowHeight": 30
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "entityAliases": {
+   "02805704-42f3-581d-879b-13a0b29c897a": {
+    "id": "02805704-42f3-581d-879b-13a0b29c897a",
+    "alias": "P3",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a5b04be0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "fcd4ec93-3e41-5984-a8cf-03957f48b316": {
+    "id": "fcd4ec93-3e41-5984-a8cf-03957f48b316",
+    "alias": "P3 rezerva",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a3fa1060-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "b4b34477-3382-5350-8d57-8eeef1a459a3": {
+    "id": "b4b34477-3382-5350-8d57-8eeef1a459a3",
+    "alias": "P2",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a425b440-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "fe35076c-6450-5ff9-81e3-1cb981f34ff1": {
+    "id": "fe35076c-6450-5ff9-81e3-1cb981f34ff1",
+    "alias": "P2 rezerva",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4428b10-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "1d7086cb-c8c6-59c3-8a9d-8bf60343b23c": {
+    "id": "1d7086cb-c8c6-59c3-8a9d-8bf60343b23c",
+    "alias": "Sonce",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4164af0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "d21a0e86-3547-5e1e-ae2e-5d8553afe7f1": {
+    "id": "d21a0e86-3547-5e1e-ae2e-5d8553afe7f1",
+    "alias": "Baterija",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a52f0df0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "386cfe14-84c7-5247-b51b-df54870654af": {
+    "id": "386cfe14-84c7-5247-b51b-df54870654af",
+    "alias": "EnergyManager",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a490f930-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "6cc67fe9-fd63-506f-9863-6ea6c4224453": {
+    "id": "6cc67fe9-fd63-506f-9863-6ea6c4224453",
+    "alias": "Sonce G1",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4058210-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "3bc32ace-6a45-5fcc-bda1-84ba7e07b662": {
+    "id": "3bc32ace-6a45-5fcc-bda1-84ba7e07b662",
+    "alias": "Sonce G2",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4615db0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "9d68e85d-5c37-518d-9517-76601b0cc2f3": {
+    "id": "9d68e85d-5c37-518d-9517-76601b0cc2f3",
+    "alias": "Sonce G3",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a3e7e7f0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "68228d4d-bf2f-582a-98f8-4b419987f191": {
+    "id": "68228d4d-bf2f-582a-98f8-4b419987f191",
+    "alias": "Sonce G4",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4336fe0-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "ac864494-8421-5842-86c1-415873ada758": {
+    "id": "ac864494-8421-5842-86c1-415873ada758",
+    "alias": "Baterija U1",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a456af50-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "d8fec408-38b0-5b0f-8da8-7650a9b89123": {
+    "id": "d8fec408-38b0-5b0f-8da8-7650a9b89123",
+    "alias": "Baterija U2",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a49f7820-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "8e957982-ad66-5585-8579-7ff169355878": {
+    "id": "8e957982-ad66-5585-8579-7ff169355878",
+    "alias": "Baterija U3",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4713c30-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   },
+   "e3702c0d-d25f-594a-84e8-c53fdf435f0d": {
+    "id": "e3702c0d-d25f-594a-84e8-c53fdf435f0d",
+    "alias": "Baterija U4",
+    "filter": {
+     "type": "singleEntity",
+     "resolveMultiple": false,
+     "singleEntity": {
+      "entityType": "DEVICE",
+      "id": "a4831680-d825-11f1-8165-e3dbcd05613a"
+     }
+    }
+   }
+  },
+  "filters": {},
+  "timewindow": {
+   "selectedTab": 0,
+   "realtime": {
+    "realtimeType": 0,
+    "timewindowMs": 3600000
+   },
+   "aggregation": {
+    "type": "NONE",
+    "limit": 50000
+   }
+  },
+  "settings": {
+   "stateControllerId": "entity",
+   "showTitle": false,
+   "showDashboardsSelect": true,
+   "showEntitiesSelect": true,
+   "showDashboardTimewindow": true,
+   "showDashboardExport": true,
+   "toolbarAlwaysOpen": true
+  }
+ },
+ "name": "scada4.11-COPY",
+ "resources": null,
+ "id": {
+  "entityType": "DASHBOARD",
+  "id": "e4cf9d30-d82f-11f1-8165-e3dbcd05613a"
+ },
+ "createdTime": 1793783563907,
+ "tenantId": {
+  "entityType": "TENANT",
+  "id": "5165e530-8f1a-11f1-b714-4132923502b2"
+ },
+ "customerId": null,
+ "assignedCustomers": null,
+ "externalId": null,
+ "version": 9,
+ "ownerId": {
+  "entityType": "TENANT",
+  "id": "5165e530-8f1a-11f1-b714-4132923502b2"
+ }
+}

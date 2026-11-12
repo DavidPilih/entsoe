@@ -21,6 +21,73 @@ class AlgoTests(unittest.TestCase):
             soc += row['battery_kw'] * .25 / 10
             self.assertAlmostEqual(soc, row['soc'])
 
+    def test_sell_margin_and_negative_price(self):
+        # Pogodba Marsigroup: oddaja po price × (1 − m), pri negativni ceni price × (1 + m); nakup ostane margin.
+        rows = self.run_model([100, -100], [20, 20], [0, 0], manual=[0, 0], sell_margin=.3)
+        self.assertAlmostEqual(rows[0]['result_eur'], 100 * .7 * 20 * .25 / 1000)
+        self.assertAlmostEqual(rows[1]['result_eur'], -100 * 1.3 * 20 * .25 / 1000)
+        bought = self.run_model([100], [0], [20], manual=[0], sell_margin=.3)
+        self.assertAlmostEqual(bought[0]['result_eur'], -100 * 1.1 * 20 * .25 / 1000)
+
+    def test_fixed_buy_prices(self):
+        # fixed_marsi: nakup po fiksni ceni (brez marže), oddaja še vedno po BSP.
+        rows = self.run_model([50, 50], [0, 20], [20, 0], manual=[0, 0], sell_margin=.3,
+                              buy_prices=[140, 80])
+        self.assertAlmostEqual(rows[0]['result_eur'], -140 * 20 * .25 / 1000)
+        self.assertAlmostEqual(rows[1]['result_eur'], 50 * .7 * 20 * .25 / 1000)
+        # Poceni MT nakup, praznjenje v dragem VT, tudi če je BSP povsod enak.
+        rows = self.run_model([50, 50], [0, 0], [0, 10], minimum_profit=0, buy_prices=[80, 140])
+        self.assertGreater(rows[0]['battery_kw'], 0)
+        self.assertLess(rows[1]['battery_kw'], 0)
+
+    def test_peak_penalty_flattens_import(self):
+        # Enaka cena v bloku: brez kazni je vseeno, kdaj prazni; s kaznijo zgladi odjem.
+        rows = self.run_model([100] * 4, [0] * 4, [10, 10, 2, 2], soc=.4, minimum_profit=0,
+                              buy_prices=[140] * 4, peak_penalty=[.01] * 4)
+        grid = [r['grid_kw'] for r in rows]
+        self.assertAlmostEqual(max(grid) - min(grid), 0, delta=.5)
+
+    def test_charge_grid_limit(self):
+        # Polnjenje z mejo odjema 12 kW pri porabi 5 kW: baterija dobi največ 7 kW.
+        rows = self.run_model([10, 10, 200], [0] * 3, [5, 5, 5], minimum_profit=0, charge_grid_limit=12)
+        for row in rows:
+            if row['battery_kw'] > 0:
+                self.assertLessEqual(row['grid_kw'], 12 + 1e-6)
+        self.assertGreater(rows[0]['battery_kw'], 0)
+
+    def test_charge_power_limit(self):
+        # Moč polnjenja omejena na 6 kW (60 % od 10 kW), praznjenje ostane do 10 kW.
+        rows = self.run_model([10, 10, 200], [0] * 3, [5, 5, 10], minimum_profit=0, charge_power_limit=6)
+        self.assertTrue(all(r['battery_kw'] <= 6 + 1e-6 for r in rows))
+        # Za praznjenje 10 kW × 0,25 h = 2,5 kWh potrebuje 6 + 4 kW (brez meje bi zadostoval en interval).
+        self.assertAlmostEqual(rows[0]['battery_kw'] + rows[1]['battery_kw'], 10)
+        self.assertAlmostEqual(rows[2]['battery_kw'], -10)
+
+    def test_early_charge_at_equal_price(self):
+        # Enaka nočna cena: brez early_charge polni čim kasneje, z njim čim prej in nato čaka.
+        prices, load = [80] * 4 + [200], [0] * 5
+        late = self.run_model(prices, [0] * 5, load, minimum_profit=0, charge_power_limit=5)
+        early = self.run_model(prices, [0] * 5, load, minimum_profit=0, charge_power_limit=5,
+                               early_charge=[True] * 4 + [False])
+        self.assertEqual([r['battery_kw'] for r in late[:4]], [0, 0, 5, 5])
+        self.assertEqual([r['battery_kw'] for r in early[:4]], [5, 5, 0, 0])
+        self.assertAlmostEqual(sum(r['result_eur'] for r in late), sum(r['result_eur'] for r in early))
+
+    def test_no_export_discharge_only_to_load(self):
+        # Visoka odkupna cena bi brez omejitve izpraznila baterijo v omrežje; z no_export samo do porabe.
+        rows = self.run_model([500, 500], [0, 0], [3, 3], soc=1., minimum_profit=0, margin=0, no_export=True)
+        for row in rows:
+            self.assertGreaterEqual(row['grid_kw'], -1e-6)
+        self.assertAlmostEqual(rows[0]['battery_kw'], -3)
+        free = self.run_model([500, 500], [0, 0], [3, 3], soc=1., minimum_profit=0, margin=0)
+        self.assertLess(free[0]['grid_kw'], 0)
+
+    def test_no_export_allows_solar_surplus(self):
+        # Polna baterija: presežka sonca ni mogoče shraniti, oddaja ostane dovoljena.
+        rows = self.run_model([100], [20], [5], soc=1., no_export=True)
+        self.assertEqual(rows[0]['battery_kw'], 0)
+        self.assertEqual(rows[0]['grid_kw'], -15)
+
     def test_solar_continues_while_idle(self):
         rows = self.run_model([100], [33], [20], manual=[0])
         self.assertEqual(rows[0]['grid_kw'], -13)

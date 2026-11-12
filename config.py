@@ -52,16 +52,29 @@ def db_connect(readonly=False, **options):
     return conn
 
 
+def db_device_name(name):
+    """Ime naprave v tabeli device: devices.json "db_name" (npr. Deplast = "controllers/IQFleks/Weintek/14/Deplast"),
+    sicer kar ime iz devices.json."""
+    return device_settings(name).get("db_name", name)
+
+
+def measure_device_name(name):
+    """Naprava z meritvami (SOC, P_prag ...): devices.json "measure_db_name" (npr. Deplast začasno surova MQTT
+    naprava), sicer ista kot db_name."""
+    return device_settings(name).get("measure_db_name") or db_device_name(name)
+
+
 def fetch_device_id(name):
+    db_name = db_device_name(name)
     conn = db_connect(readonly=True)
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM device WHERE name = %s", (name,))
+            cur.execute("SELECT id FROM device WHERE name = %s", (db_name,))
             row = cur.fetchone()
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"Naprava z imenom '{name}' ne obstaja v tabeli device.")
+        raise ValueError(f"Naprava z imenom '{db_name}' ne obstaja v tabeli device.")
     return row[0]
 
 

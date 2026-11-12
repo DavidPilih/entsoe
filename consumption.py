@@ -3,7 +3,7 @@ import sys
 import pandas as pd
 import psycopg2
 
-from config import db_connect, fetch_device_id, to_ms
+from config import db_connect, db_device_name, fetch_device_id, to_ms
 from thingsboard_send_data import send_tb_device
 
 TZ = "Europe/Ljubljana"
@@ -33,7 +33,7 @@ def fetch_history(start, end):
                     'JOIN key_dictionary kd ON kd.key_id = t."key" '
                     'WHERE d.name = %s AND kd.key = %s AND t.ts >= %s AND t.ts < %s '
                     'GROUP BY bucket',
-                    (BUCKET_MS, BUCKET_MS, device, key, to_ms(start), to_ms(end)),
+                    (BUCKET_MS, BUCKET_MS, db_device_name(device), key, to_ms(start), to_ms(end)),
                 )
                 columns[label] = {bucket: power for bucket, power in cur.fetchall()}
     finally:
@@ -64,6 +64,16 @@ def build_forecast(history, start, days):
         "forecast_consumption_upper[kW]": upper.reindex(keys).to_numpy(),
     }, index=index)
 
+    # Nova naprava (npr. Deplast) še nima zgodovine za vikend ali delavnik: manjkajoče intervale
+    # zapolni povprečje istega 15-min intervala čez vse dni (namesto napake).
+    missing = forecast["forecast_consumption[kW]"].isna()
+    if missing.any():
+        any_day = history.groupby(history.index.hour * 4 + history.index.minute // 15).mean()
+        fill = pd.Series(any_day.reindex(index.hour * 4 + index.minute // 15).to_numpy(), index=index)
+        for column in forecast.columns:
+            forecast[column] = forecast[column].fillna(fill)
+        print(f"OPOZORILO: za {int(missing.sum())} intervalov ni zgodovine iste vrste dneva "
+              f"(vikend/delavnik); uporabim povprečje vseh dni.")
     mean_col = forecast["forecast_consumption[kW]"]
     forecast["forecast_consumption_lower[kW]"] = forecast["forecast_consumption_lower[kW]"].fillna(mean_col).clip(upper=mean_col)
     forecast["forecast_consumption_upper[kW]"] = forecast["forecast_consumption_upper[kW]"].fillna(mean_col).clip(lower=mean_col)

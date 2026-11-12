@@ -1,0 +1,12 @@
+<div class="hub-wrap" id="hubWrap">
+  <div class="hub-widget" id="hubWidget">
+    <svg class="lines" id="linesSvg" viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet"></svg>
+
+    <div class="node" id="node-house" style="left:50%; top:50%;">
+      <div class="circle">
+        <img src="/api/images/public/xAy7JC8yRlOviTLfiAhDPQNIGe2acSgM" alt="house" />
+      </div>
+      <div class="value-label zero">-- kW</div>
+    </div>
+  </div>
+</div>

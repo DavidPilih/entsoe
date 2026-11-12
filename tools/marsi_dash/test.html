@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Marsi widgeti – test</title>
+<style>body{margin:0;padding:8px;background:#F4F6F9;font-family:Roboto,Arial}.box{background:#fff;margin:0 0 10px;box-sizing:border-box}#log{font:12px monospace;color:#c62828;white-space:pre-wrap}</style>
+</head><body><div id="log"></div><div id="root"></div>
+<script>
+// lokalni test: python -m http.server 8766 (v korenu repozitorija) -> http://localhost:8766/tools/marsi_dash/test.html?w=900
+var W = Number(new URLSearchParams(location.search).get('w') || 900);
+window.onerror = function (m, s, l, c) { document.getElementById('log').textContent += m + ' @' + l + ':' + c + '\n'; };
+// vzorčne vrednosti Marsigroup (baterija prazni, sonce, odjem)
+var SAMPLE = { 'schedule_mode': 'auto', 'P_HEE_kW': 60.2, 'P_SE_kW': 36.4, 'P_prag_kW': 30.3, 'P_objekt_kW': 126.9 };
+[{ name: 'html_front', h: 380 }, { name: 'energy_mode', h: 90 }, { name: 'cene_elektrike', h: 560 }].forEach(function (spec) {
+  var box = document.createElement('div'); box.className = 'box'; box.style.width = W + 'px'; box.style.height = spec.h + 'px';
+  document.getElementById('root').appendChild(box);
+  Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch('/widgets/marsi/' + spec.name + '/' + f).then(function (r) { return r.text(); }); })).then(function (f) {
+    var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+    box.innerHTML = f[0];
+    var self = { ctx: { $container: [box], width: W, height: spec.h, datasources: [{ entityId: 'x', entityType: 'DEVICE', dataKeys: [{ name: 'schedule_mode' }] }],
+      data: Object.keys(SAMPLE).map(function (k) { return { dataKey: { name: k }, data: [[Date.now(), SAMPLE[k]]] }; }),
+      http: { post: function () { throw new Error('POST ni dovoljen'); } } } };
+    new Function('self', f[2])(self);
+    self.onInit(); if (self.onResize) self.onResize();
+    window['w_' + spec.name] = self;
+  });
+});
+</script></body></html>

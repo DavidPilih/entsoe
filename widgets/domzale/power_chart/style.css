@@ -1,0 +1,31 @@
+.pc-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.pc-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 4px 4px;
+}
+
+.pc-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #2b3440;
+}
+
+.pc-note {
+  font-size: 12px;
+  color: #5f6b7a;
+}
+
+.pc-chart {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}

@@ -1,0 +1,272 @@
+"""deplast_service – krmiljenje baterije Deplast v realnem času (enak način kot Marsigroup v BHEE_simon_MQTT.py).
+
+Ločen program, Marsigroup ne uporablja. Vsake realtime.interval_min (2) minute:
+1) iz baze prebere urnik (device_energy_schedule, izračuna ga no_mqtt_server z DP po spot cenah),
+2) prebere dejanski SOC in izmerjeni NETO odjem = P_prag_kW + P_HEE_kW (povprečje avg_minutes = 10 min),
+   (meritev sonca ne deluje; neto = poraba − sonce je iz praga in baterije vseeno pravilen),
+3) izračuna setpoint na pragu in ga pošlje na no_params/res/Deplast (enak format kot Marsigroup).
+
+Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime pa KOLIKO:
+- praznjenje: P = načrtovana energija bloka (omejena z dejanskim SOC) / čas do konca bloka,
+  setpoint = neto − P; med delavniki nikoli pod 0 (zero export), ob vikendih ne pod −export_limit_kw (175),
+- polnjenje: P = manjkajoča energija bloka / čas do konca bloka, setpoint = neto + P ≤ charge_grid_limit_kw,
+- mirovanje: setpoint = neto (baterija ne dela), a najmanj 0 med delavniki (presežek sonca gre v baterijo)
+  oziroma −export_limit_kw ob vikendih,
+- prazna baterija (SOC ≤ min) in ne polni: self_consumption 0.
+Če realtime ne uspe (ni meritev), pošlje setpoint iz urnika, omejen z istimi mejami.
+
+Nastavitve: devices.json "Deplast" → "control". Zagon (iz mape Weintek): py .\\deplast_service.py
+"""
+import json
+import os
+import time
+
+import paho.mqtt.client as mqtt
+
+from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name
+
+DEVICE_NAME = "Deplast"
+TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{DEVICE_NAME}"
+TZ = "Europe/Ljubljana"
+SLOT_MS = 15 * 60 * 1000
+SEND_DELAY_SECONDS = 5
+MIN_SOC_PERCENT = 5.
+LOOKAHEAD_HOURS = 36  # koliko urnika naprej beremo (blok se lahko nadaljuje čez polnoč)
+
+MQTT_USER = os.getenv("USER_MQTT")
+MQTT_PASS = os.getenv("PASSWORD_MQTT")
+
+
+# ---------------------------------------------------------------- čiste funkcije (testi: test_deplast.py)
+
+def slot_kind(operation, auto):
+    """Vrsta intervala iz urnika: "charge" (polnjenje), "discharge" (praznjenje) ali "idle"."""
+    auto = auto or 0.
+    if auto > 1e-3:
+        return "charge"
+    if auto < -1e-3:
+        return "discharge"
+    return "idle"
+
+
+def current_block(slots, now_ms):
+    """(vrsta, konec bloka v ms, načrtovana energija bloka od zdaj naprej v kWh – brez predznaka).
+
+    slots: [(timestamp_ms, operation, auto, setpoint)] urejeni po času, prvi = trenutni interval.
+    power_kw se ne rabi: auto je delež moči, energija = |auto| × moč × 0,25 h → vrnemo vsoto |auto| × čas [h],
+    klicatelj pomnoži z močjo. Delež trenutnega intervala se šteje samo za preostanek intervala.
+    """
+    if not slots:
+        return None
+    kind = slot_kind(slots[0][1], slots[0][2])
+    end_ms = slots[0][0] + SLOT_MS
+    share_hours = abs(slots[0][2] or 0.) * max(0., end_ms - now_ms) / 3_600_000
+    previous = slots[0][0]
+    for ts, operation, auto, _ in slots[1:]:
+        if ts != previous + SLOT_MS or slot_kind(operation, auto) != kind:
+            break
+        share_hours += abs(auto or 0.) * SLOT_MS / 3_600_000
+        end_ms = ts + SLOT_MS
+        previous = ts
+    return kind, end_ms, share_hours
+
+
+def floor_setpoint(control, workday):
+    """Najnižji dovoljen setpoint na pragu: 0 med delavniki (zero export), sicer −export_limit_kw."""
+    if workday and control.get("workday_no_export", True):
+        return 0.
+    return -float(control.get("export_limit_kw", 175))
+
+
+def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, power_kw, workday):
+    """(operation, setpoint [kW] na pragu: + odjem, − oddaja) ali None, če ni podatkov. Čista funkcija."""
+    if soc_pct is None or capacity_kwh is None or net_kw is None or not slots:
+        return None
+    floor = floor_setpoint(control, workday)
+    grid_limit = float(control.get("charge_grid_limit_kw", 400))
+    min_soc = float(control.get("min_soc_pct", MIN_SOC_PERCENT))
+    kind, end_ms, share_hours = current_block(slots, now_ms)
+    hours = max((end_ms - now_ms) / 3_600_000, 1 / 30)  # najmanj 2 min
+    if kind == "charge":
+        missing = (100 - soc_pct) / 100 * capacity_kwh
+        if missing >= 1:
+            energy = min(missing, share_hours * power_kw)
+            battery = min(power_kw * float(control.get("charge_power_frac", 1.)), energy / hours)
+            return "charging", round(max(floor, min(grid_limit, net_kw + battery)), 1)
+        kind = "idle"  # polna
+    if soc_pct <= min_soc:
+        return "self_consumption", 0.0
+    if kind == "discharge":
+        available = (soc_pct - min_soc) / 100 * capacity_kwh
+        battery = min(power_kw, min(available, share_hours * power_kw) / hours)
+        setpoint = max(floor, net_kw - battery)
+        return ("discharging" if setpoint < 0 else "self_consumption"), round(setpoint, 1)
+    return "self_consumption", round(min(grid_limit, max(floor, net_kw)), 1)
+
+
+def clamp_schedule(operation, setpoint, control, workday):
+    """Setpoint iz urnika (rezerva) omejen na iste meje kot realtime."""
+    if setpoint is None:
+        return operation, None
+    floor = floor_setpoint(control, workday)
+    setpoint = max(floor, min(float(control.get("charge_grid_limit_kw", 400)), float(setpoint)))
+    if operation == "discharging" and setpoint >= 0:
+        operation = "self_consumption"
+    return operation, round(setpoint, 1)
+
+
+def active_override(control, now_ms):
+    """Ročna prednost "override": {"until": "YYYY-MM-DD HH:MM", "operation": ..., "setpoint": ...}."""
+    override = control.get("override")
+    if not override:
+        return None
+    import pandas as pd
+    until_ms = int(pd.Timestamp(override["until"], tz=TZ).timestamp() * 1000)
+    if now_ms >= until_ms:
+        return None
+    setpoint = override.get("setpoint")
+    return override.get("operation", "self_consumption"), None if setpoint is None else float(setpoint)
+
+
+# ---------------------------------------------------------------- branje iz baze
+
+def read_slots(slot_ms):
+    """Urnik od trenutnega intervala naprej: [(ts_ms, operation, auto, grid_setpoint_kw)]."""
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT s."timestamp", s.auto_operation, s.auto, s.grid_setpoint_kw FROM device_energy_schedule s '
+                'JOIN device d ON d.id = s.device_id '
+                'WHERE d.name = %s AND s."timestamp" >= %s AND s."timestamp" < %s AND s.auto_operation IS NOT NULL '
+                'ORDER BY s."timestamp"',
+                (db_device_name(DEVICE_NAME), slot_ms, slot_ms + LOOKAHEAD_HOURS * 3_600_000))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    slots = [(int(ts), op, None if auto is None else float(auto), None if sp is None else float(sp))
+             for ts, op, auto, sp in rows]
+    return slots if slots and slots[0][0] == slot_ms else []
+
+
+def read_latest(key):
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT coalesce(t.dbl_v, t.long_v) FROM ts_kv_latest t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = %s', (measure_device_name(DEVICE_NAME), key))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return None if row is None or row[0] is None else float(row[0])
+
+
+def read_net_load(keys, minutes):
+    """Neto odjem [kW] = vsota povprečij ključev (P_prag_kW + P_HEE_kW) zadnjih minut; None, če kak manjka."""
+    end_ms = int(time.time() * 1000)
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT kd.key, avg(coalesce(t.dbl_v, t.long_v)) FROM ts_kv t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = ANY(%s) AND t.ts >= %s AND t.ts < %s GROUP BY kd.key',
+                (measure_device_name(DEVICE_NAME), list(keys), end_ms - minutes * 60_000, end_ms))
+            values = {key: float(value) for key, value in cur.fetchall() if value is not None}
+    finally:
+        conn.close()
+    if any(key not in values for key in keys):
+        return None
+    return sum(values[key] for key in keys)
+
+
+# ---------------------------------------------------------------- en korak
+
+def build_payload():
+    import pandas as pd
+    from client import is_slovenian_holiday
+    now_ms = int(time.time() * 1000)
+    slot_ms = now_ms // SLOT_MS * SLOT_MS
+    settings = device_settings(DEVICE_NAME)
+    control = settings.get("control") or {}
+    def ok(operation, setpoint, source):
+        print(f"[{source}] {operation} {setpoint}", flush=True)  # vir: realtime / schedule / override
+        return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
+                "power_setpoint[kW]": setpoint, "operation": operation}
+    override = active_override(control, now_ms)
+    if override is not None:
+        return ok(*override, "override")
+    now = pd.Timestamp(now_ms, unit="ms", tz="UTC").tz_convert(TZ)
+    workday = now.weekday() < 5 and not is_slovenian_holiday(now.date())
+    try:
+        slots = read_slots(slot_ms)
+    except Exception as exc:
+        return {"success": False, "unique_id": DEVICE_NAME, "timestamp": slot_ms, "power_setpoint[kW]": None,
+                "operation": None, "message": f"{type(exc).__name__}: {exc}"}
+    if not slots:
+        return {"success": False, "unique_id": DEVICE_NAME, "timestamp": slot_ms, "power_setpoint[kW]": None,
+                "operation": None, "message": "Za trenutni interval ni urnika v bazi."}
+    rt = control.get("realtime") or {}
+    if rt.get("enabled"):
+        try:
+            keys = settings.get("keys", {})
+            soc = read_latest(keys.get("soc", "HEE_SOC"))
+            capacity = settings.get("capacity_kwh") or read_latest(keys.get("capacity", "HEE_kWh_nazivna"))
+            net = read_net_load(control.get("net_load_keys", ["P_prag_kW", "P_HEE_kW"]),
+                                rt.get("avg_minutes", 10))
+            command = realtime_command(now_ms, slots, soc, capacity, net, control,
+                                       float(settings.get("power_kw", 300)), workday)
+            if command is not None:
+                return ok(*command, "realtime")
+            print("Realtime: manjka SOC, kapaciteta ali meritev neto odjema; pošiljam urnik iz baze.", flush=True)
+        except Exception as exc:
+            print(f"Realtime ni uspel ({type(exc).__name__}: {exc}); pošiljam urnik iz baze.", flush=True)
+    _, operation, _, setpoint = slots[0]
+    return ok(*clamp_schedule(operation, setpoint, control, workday), "schedule")
+
+
+def publish(client):
+    payload = build_payload()
+    if (device_settings(DEVICE_NAME).get("control") or {}).get("dry_run"):
+        print("SUHI TEK (ne pošiljam):", payload, flush=True)
+        return
+    info = client.publish(TOPIC, json.dumps(payload, ensure_ascii=False), retain=False)
+    if info.rc != mqtt.MQTT_ERR_SUCCESS:
+        print("NAPAKA pri objavi:", mqtt.error_string(info.rc), flush=True)
+    else:
+        print("Poslano:", payload, flush=True)
+
+
+def seconds_to_next_send():
+    try:
+        rt = (device_settings(DEVICE_NAME).get("control") or {}).get("realtime") or {}
+        step_ms = int(rt.get("interval_min", 2)) * 60_000 if rt.get("enabled") else SLOT_MS
+    except Exception:
+        step_ms = SLOT_MS
+    now_ms = int(time.time() * 1000)
+    return (step_ms - now_ms % step_ms) / 1000 + SEND_DELAY_SECONDS
+
+
+def main():
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.username_pw_set(MQTT_USER, MQTT_PASS)
+    client.connect(MQTT_HOST, MQTT_PORT, 60)
+    client.loop_start()
+    try:
+        while True:
+            try:
+                publish(client)
+            except Exception as exc:
+                print(f"NAPAKA: {type(exc).__name__}: {exc}", flush=True)
+            time.sleep(seconds_to_next_send())
+    except KeyboardInterrupt:
+        print("Ustavljanje deplast_service ...")
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+if __name__ == "__main__":
+    main()

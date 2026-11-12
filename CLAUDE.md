@@ -33,8 +33,14 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   uvaža `publish_manual_schedule` in `report_manual_status` iz `no_mqtt_server.py` → teh dveh ne briši/preimenuj.
 - `client_params.py` + `Dockerfile` = MQTT storitev s parametri v zahtevku (Docker) – ostaneta, podpis
   `prepare_data.main(...)` mora ostati združljiv.
-- `BHEE_simon_MQTT.py` + `Dockerfile.simon` – ločen program: vsakih 15 min prebere `auto` + `auto_operation` za trenutni interval,
-  (`device_energy_schedule`, naprava `Marsigroup`) × trenutna moč (ključi iz devices.json) → `power_setpoint[kW]`, pošlje na `no_params/res/Marsigroup`. Brez izračuna.
+- `BHEE_simon_MQTT.py` + `Dockerfile.simon` – ločen program: vsakih 15 min prebere `auto_operation` + `grid_setpoint_kw`
+  za trenutni interval (`device_energy_schedule`, naprava `Marsigroup`) in pošlje na `no_params/res/Marsigroup`. Brez izračuna.
+- `marsi_service.py` + paket `marsi/` – ločen program za Marsigroup, vsakih 15 min: `MarsiDatabase` (SOC/parametri,
+  povprečje meritev zadnje ure `P_objekt_kW`/`P_SE_kW` iz `ts_kv`, zapis `device_energy_schedule`), `MarsiPlanner`
+  (napoved × `solar_factor`; neto (poraba − sonce) za preostanek današnjega okna 6–14 × razmerje izmerjeno/napovedano
+  zadnje ure (0.5–1.5) × `fixed_marsi.pessimism` (1.05, ne v zadnji uri okna); nato `algo_marsi`), `MarsiMqtt`
+  (setpoint na `no_params/res/Marsigroup`, ob napaki zadnji shranjeni). TB telemetrija enaka kot client.
+  Nadomesti `BHEE_simon_MQTT.py`; z `"own_service": true` v devices.json ga `no_mqtt_server` preskoči (bere se sproti).
 - `oldpy/` – zastarela koda, ne uporabljaj kot vzor. Pred brisanjem "neuporabljene" kode preveri tudi `chatbot/`.
 
 ## Naprave in ključi
@@ -44,18 +50,64 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - `devices.json` (`config.device_settings`): na napravo `solar` {`device`, `rated_power` ključ} (0 → 100 kW),
   neobvezno `keys` {`capacity`/`power`/`soc`} (seznam = min) in `capacity_kwh` (fiksno). Vse naprave iz datoteke
   se urno osvežujejo.
+- `sell_margin` v `devices.json` (neobvezno): marža pri oddaji (Marsigroup 0.311648 po pogodbi ECE 23.4.–31.12.2026);
+  `margin` (0.1) ostane za nakup. Odkupna cena = price − m·|price| (pri negativni ceni ×(1+m)).
+- `fixed_marsi` v `devices.json` (neobvezno): fiksne cene [EUR/MWh] za nakup IN oddajo (brez marž, BSP se ne uporablja,
+  intervali se ustvarijo brez cenovnega cache): `high` med delavniki od `high_from` do `high_to` (ura), sicer `low`;
+  vikendi in prazniki ves dan `low`. Marsigroup: VT 6–22 (po pogodbi), 140/80 = groba ocena, prave cene pridejo naknadno.
+  `peak_penalty` [EUR/(kW²·h)] med delavniki `peak_from`–`peak_to` (6–14): kazen za odjem² → zgladi konico
+  (prilagodi se napovedi sonca, namesto ročnih pragov 45/85 kW). Ne šteje v result_eur.
+  `charge_grid_limit_kw` (185): med polnjenjem odjem iz omrežja ne sme čez to mejo. Vse meje so v devices.json.
+  `charge_power_frac` (0.6): moč polnjenja ≤ delež × moč baterije (`charge_power_limit` v algo). `charge_from` (22):
+  od te ure do `high_from` (6h) pri enaki ceni polni čim prej in nato čaka (`early_charge` = zadnji tie-break v DP,
+  po rezultatu, izmenjavi z omrežjem in ciklih; ekonomske odločitve ne spremeni).
+  `no_export` (true, ves dan): baterija prazni največ do porabe − sonce (odjem ≥ 0, nikoli oddaja iz baterije);
+  oddaja presežka sonca, ki ga baterija ne more sprejeti, ostane dovoljena.
+  `"algo": "marsi"` → `prepare_data` namesto DP pokliče `algo_marsi.optimize_marsi` (enostavna pravila, brez DP;
+  ročni urnik še vedno gre skozi `algo.py`): ponoči od `charge_from` do `high_from` polni z
+  min(`charge_power_frac`×moč, `charge_grid_limit_kw` − neto, do polne), med delavniki `high_from`–`peak_to` (6–14)
+  prazni z "vodno gladino" (raven odjem, bisekcija, nikoli oddaja), sicer miruje (vikend/praznik čez dan miruje).
+  Neobvezno (zdaj NI v devices.json): `charge_full_by` (5) → 22–5h polni enakomerno čim počasneje iz dejanskega
+  SOC (bisekcija, meje 185 kW/`charge_power_frac`), po 5h s polno dovoljeno močjo, če še ni polna;
+  `idle_setpoint_kw` (186) → mirovanje POLNE baterije pošlje to namesto None (delno polna: napovedan odjem);
+  `empty_zero_setpoint` (true) → mirovanje pri SOC ≤ min_soc = self_consumption 0; BHEE_simon_MQTT varovalka:
+  dejanski HEE_SOC ≤ 5 % in ne charging → self_consumption 0. Enako v novo/.
+  `night_use_measured_load` (true): če se izračun začne ponoči, je poraba za to noč = izmerjeno povprečje
+  `P_objekt_kW` zadnje ure (`prepare_data.replace_night_load`), sicer napoved (ponoči je bila ~75 namesto ~10 kW).
+  `peak_penalty`, `early_charge` in `no_export` se v tem načinu ne uporabljajo (pravila jih že vsebujejo). Testi: `test_algo_marsi.py`.
+  `solar_factor` (na napravi, Marsigroup 0.8): napoved sonca (nazivna × obsevanje/1000) se pomnoži s tem
+  (privzeto 1). `solar_calibration: true` (zdaj NI vklopljeno) → faktor iz meritev zadnjih 7 dni
+  (`solar_calibration.py`: TB `solar.actual_power` = `P_SE_kW` proti Open-Meteo obsevanju, ure > 100 W/m²,
+  meje 0.4–1.1, cache `cache/solar_factor/`, `solar_factor` je rezerva). Pregled: `python solar_calibration.py`.
+  Testni izračun za cel dan od 00:00 s SOC 0 (brez zapisa v bazo, pošlje v TB + graf): `python marsi_today.py`.
 - `Marsigroup` (skupina 13, en vir za vse): `HEE_SOC`, min(`HEE_P_max_prejem`, `HEE_P_max_oddaja`), kapaciteta
   `HEE_kWh_nazivna` (`HEE_kWh` je shranjena energija, ne kapaciteta), sonce `P_nazivna_SE_kW`. Napoved porabe: `consumption2.py`.
 - `forecast_consumption[kW]` mora biti na `03-enerArkAgg`: `python consumption.py` (`TB_DEVICE` v datoteki).
 - Zgodovina za `consumption.py`: `03-eastron` (omrežje), `03-enerArk` (baterija), `03-deyeString` (sonce).
+
+- `Deplast` (FE 184 kW + HEE 300 kW, 645 kWh; enaki ključi kot Marsigroup): spot cene, DP (`algo.py`), nastavitve v
+  devices.json `control` (NE `fixed_marsi`, ta vklopi fiksne cene). Pogodba ECE: oddaja = BSP − 14 EUR/MWh
+  (`sell_fee_eur_mwh`, `sell_margin` 0). `workday_no_export`: med delavniki zero export (DP `no_export` po intervalih),
+  ob vikendih/praznikih nakup/prodaja z oddajo na pragu ≤ `export_limit_kw` (175, soglasje 185).
+  Meritev sonca (`P_SE_kW`) ne deluje → `request.use_sun_data` false (devices.json "request" = privzete vrednosti
+  zahtevka v `client.parse_request`), napoved porabe = neto odjem `P_prag_kW + P_HEE_kW` (`consumption2.py`, brez sonca).
+  `deplast_service.py`: realtime vsake 2 min (ločen program, Marsigroup ga ne uporablja): blok iz urnika
+  (polnjenje/praznjenje/mirovanje, `auto`), moč = energija bloka (omejena s SOC) / čas do konca bloka, neto
+  = povprečje `P_prag_kW + P_HEE_kW` 10 min; setpoint na `no_params/res/Deplast`. `control.dry_run` = samo izpis.
+  `override` kot pri Marsigroup. Testi: `test_deplast.py`.
+- `alarm.py` opazuje vse naprave z "alarm" v devices.json (Marsigroup → predpona "Marsi"); meja null alarm izklopi;
+  `export_limit_kw` = alarm za oddajo nad mejo.
 
 ## Dogovorjene odločitve
 - `device_energy_schedule`: `auto` (double precision, −1..1, CHECK `check_auto_value`; prej integer – zaokroževalo!) + `auto_operation` (charging/discharging/self_consumption/idle, enako
   kot v MQTT odgovoru; stolpec dodan ročno z `ALTER TABLE ... ADD COLUMN auto_operation text`), `manual`, `protocol`.
 - MQTT odgovor vsebuje samo `success`, `unique_id`, `data` (`energy_balance`/`solar_device`/`dry_run` sta
   zakomentirana v `client.py`; bilanca gre v TB kot `forecast_*`, `forecasted_soc[%]`).
-- `data`: `{timestamp (ms), power_setpoint[kW] (+polnjenje/−praznjenje), operation}`; `operation` = `charging`,
-  `discharging` (z izvozom v omrežje), `self_consumption` (praznjenje samo za porabo, brez izvoza), `idle`.
+- `data`: `{timestamp (ms), power_setpoint[kW], operation}`. **power_setpoint = moč na števcu omrežje–objekt**
+  (ne moč baterije!): + odjem, − oddaja. `prepare_data.grid_setpoint`: `idle` (baterija miruje, setpoint null),
+  `charging` (polnjenje iz omrežja, setpoint = načrtovan odjem), `discharging` (oddaja, setpoint < 0),
+  `self_consumption` (vse ostalo, setpoint = načrtovan odjem ≥ 0; 0 samo, ko baterija pokrije vse – nikoli
+  fiksno 0 pri delnem praznjenju, sicer se baterija prezgodaj izprazni). V bazi stolpca `auto_operation` in `grid_setpoint_kw`.
 
 ## ThingsBoard widget "interactive chart prices"
 - Widget type id `c10006c0-ade0-11f1-b7f5-15bc125d53d2` (fqn `interactive_chart_prices3`), dashboard `scada2`
@@ -72,7 +124,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   Ne uvajaj ponovnega filtriranja/razvrščanja velikih serij v zankah izrisa.
 
 ## Testi
-- Python: `python -m unittest test_algo test_energy_pipeline`
+- Python: `python -m unittest test_algo test_energy_pipeline test_algo_marsi test_solar_calibration test_marsi_planner test_deplast test_alarm test_bhee_guard`
 - Widget: `node "widgets/interactive chart/test_energy_forecast.cjs"`
 
 ## Odprto / TODO

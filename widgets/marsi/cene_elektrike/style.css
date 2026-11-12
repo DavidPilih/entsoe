@@ -1,0 +1,35 @@
+.cpw{--or:#4A7DB0;--orl:#BCD3EA;--bg:#f0f0f0;--tx:#1a1a1a;--mut:#6b6b6b;--grid:#e6e6e6;
+  height:100%;box-sizing:border-box;padding:8px 12px;font-family:Roboto,Arial,sans-serif;color:var(--tx);
+  display:flex;flex-direction:column;gap:8px;overflow:auto;background:#fff}
+.cpw *{box-sizing:border-box}
+.cpw-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cpw-title{font-size:22px;font-weight:800;flex:1;text-align:center;min-width:160px}
+.cpw-seg{display:inline-flex;background:var(--bg);border-radius:16px;padding:3px}
+.cpw-seg button{border:0;background:transparent;padding:5px 16px;border-radius:13px;font-size:13px;color:var(--mut);cursor:pointer;font-family:inherit}
+.cpw-seg button.on{background:#fff;color:var(--tx);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.cpw-ylabel{font-size:12px;font-weight:700}
+.cpw-chart{position:relative;flex:1 1 auto;min-height:180px}
+.cpw-svg{width:100%;height:100%;display:block;overflow:visible}
+.cpw-svg text{font-size:11px;fill:var(--mut)}
+.cpw-svg .bar{cursor:pointer;transition:opacity .15s}
+.cpw-svg .bar:hover{opacity:.8}
+.cpw-tip{position:absolute;pointer-events:none;background:#222;color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;display:none;transform:translate(-50%,-110%);z-index:2}
+.cpw-empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--mut);font-size:14px;text-align:center;padding:0 20px}
+.cpw-blocks-wrap{text-align:center}
+.cpw-blocks-title{font-size:12px;color:#333;margin-bottom:4px}
+.cpw-blocks{position:relative;height:14px}
+.cpw-blk{position:absolute;top:0;height:14px;border-radius:7px;color:#fff;font-size:10px;font-weight:700;line-height:14px;text-align:center;border:1px solid #fff}
+.cpw-nav{display:flex;align-items:center;justify-content:center;gap:4px;background:var(--bg);border-radius:14px;padding:3px 6px;align-self:center}
+.cpw-nav button{border:0;background:transparent;color:var(--or);font-size:22px;line-height:20px;width:26px;cursor:pointer;font-weight:700}
+.cpw-nav button:disabled{color:#ccc;cursor:default}
+.cpw-date{min-width:150px;text-align:center;font-size:15px}
+.cpw-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.cpw-card{background:var(--bg);border:1px solid #e2e2e2;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.cpw-ic{color:var(--or);font-size:20px;line-height:22px}
+.cpw-clock{color:#2F5D8A;font-size:18px}
+.cpw-cl{color:var(--mut);font-size:14px}
+.cpw-cv{font-size:20px;font-weight:700;margin-top:4px}
+
+.cpw-ic{width:36px;height:36px;border-radius:10px;background:#E3EDF7;display:flex;align-items:center;justify-content:center;flex:none;line-height:0}
+.cpw-clock{background:#E3EDF7}
+.cpw-card{align-items:center}

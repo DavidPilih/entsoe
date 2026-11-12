@@ -93,8 +93,8 @@ def resolve_parameters(name, device_id):
 
 
 def fetch_device_names():
-    """Naprave za urno osvežitev = vse naprave iz devices.json."""
-    return sorted(load_devices())
+    """Naprave za urno osvežitev = naprave iz devices.json brez "own_service" (npr. marsi_service.py)."""
+    return sorted(name for name, settings in load_devices().items() if not settings.get("own_service"))
 
 
 def wait_for_writes(writer_thread):
@@ -162,10 +162,17 @@ def refresh_all_devices(mqtt_client, writer_thread, stopping):
     set_refresh_status(successful, unsuccessful)
 
 
-def seconds_until_next_hour():
-    now = pd.Timestamp.now(tz="UTC")
-    next_hour = now.floor("h") + pd.Timedelta(hours=1)
-    return (next_hour - now).total_seconds()
+# Osvežitev vsakih 15 min, 5 min pred vsako četrturo (BHEE_simon_MQTT pošilja ob :00, :15, :30, :45).
+REFRESH_MINUTES = (10, 25, 40, 55)
+
+
+def seconds_until_next_refresh(now=None):
+    """Sekunde do naslednje minute iz REFRESH_MINUTES (po celi minuti)."""
+    now = now if now is not None else pd.Timestamp.now(tz="UTC")
+    hour = now.floor("h")
+    candidates = [hour + pd.Timedelta(minutes=m) for m in REFRESH_MINUTES]
+    candidates += [hour + pd.Timedelta(hours=1, minutes=m) for m in REFRESH_MINUTES]
+    return min((c - now).total_seconds() for c in candidates if c > now)
 
 
 def hourly_loop(mqtt_client, writer_thread, stopping):
@@ -175,7 +182,7 @@ def hourly_loop(mqtt_client, writer_thread, stopping):
         except Exception as exc:
             print(f"NAPAKA pri urni osvežitvi: {type(exc).__name__}: {exc}")
             set_refresh_status([], [])
-        stopping.wait(seconds_until_next_hour())
+        stopping.wait(seconds_until_next_refresh())
 
 
 def get_device_response(payload, writer_thread):
