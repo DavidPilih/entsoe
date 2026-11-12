@@ -43,6 +43,42 @@ def read_current(slot_ms):
     return None if row is None else (row[0], None if row[1] is None else float(row[1]))
 
 
+def read_manual(slot_ms):
+    """Ročni urnik (stolpec manual, setpoint na pragu 0–186 kW) za trenutni interval; None, če ga ni."""
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT s.manual FROM device_energy_schedule s JOIN device d ON d.id = s.device_id '
+                'WHERE d.name = %s AND s."timestamp" = %s AND s.manual IS NOT NULL',
+                (DEVICE_NAME, slot_ms),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return None if row is None or row[0] is None else float(row[0])
+
+
+def manual_command(value, net_kw, fixed):
+    """Ročni ukaz iz widgeta "Ročni urnik" → (operation, setpoint na števcu). Čista funkcija.
+
+    value: želen odjem iz omrežja na pragu [kW], 0–186 (enako kot power_setpoint).
+    - value ≥ idle_setpoint_kw (186) → idle 186 (baterija miruje, polna).
+    - value nad izmerjenim neto odjemom (poraba − sonce) → charging (baterija polni razliko), največ
+      charge_grid_limit_kw (185).
+    - sicer → self_consumption z value (baterija pokrije porabo nad value; 0 = vse, brez oddaje).
+    Brez meritve neto odjema: value > 0 → charging, 0 → self_consumption.
+    """
+    value = max(0., float(value))
+    idle = float(fixed.get("idle_setpoint_kw", 186))
+    grid_limit = float(fixed.get("charge_grid_limit_kw", 185))
+    if value >= idle - 1e-6:
+        return "idle", idle
+    net = 0. if net_kw is None else max(0., net_kw)
+    if value > net + 1e-6:
+        return "charging", round(min(value, grid_limit), 1)
+    return "self_consumption", round(value, 1)
+
 def read_soc(key):
     """Dejanski SOC [%] iz ts_kv_latest; None, če ga ni."""
     conn = db_connect(readonly=True)
@@ -378,6 +414,24 @@ def build_payload():
         operation, setpoint = override
         return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
                 "power_setpoint[kW]": setpoint, "operation": operation}
+    try:
+        manual = read_manual(slot_ms)
+    except Exception as exc:
+        manual = None
+        print(f"Ročnega urnika ni bilo mogoče prebrati ({type(exc).__name__}: {exc}).")
+    if manual is not None:
+        # Ročni urnik (widget) ima prednost pred avtomatiko; setpoint iz meritev.
+        try:
+            settings = device_settings(DEVICE_NAME)
+            fixed = settings.get("fixed_marsi", {})
+            net = read_net_load(fixed.get("measured_load_key", "P_objekt_kW"),
+                                settings.get("solar", {}).get("actual_power", "P_SE_kW"))
+            operation, setpoint = manual_command(manual, net, fixed)
+            print(f"Ročni urnik: {manual:.1f} kW (neto {net}) → {operation} {setpoint}")
+            return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
+                    "power_setpoint[kW]": setpoint, "operation": operation}
+        except Exception as exc:
+            print(f"Ročni urnik ni uspel ({type(exc).__name__}: {exc}); avtomatika.")
     try:
         settings = device_settings(DEVICE_NAME)
         command = realtime(settings, settings.get("fixed_marsi", {}))

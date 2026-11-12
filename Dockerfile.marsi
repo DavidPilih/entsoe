@@ -1,0 +1,37 @@
+FROM python:3.12-slim-bookworm
+
+# En kontejner: no_mqtt_server.py (urnik vsakih 15 min) + BHEE_simon_MQTT.py (setpoint Marsigroup)
+# + chatbot/mqtt-ai.py (chatbot in ročni urnik prek MQTT).
+# Ko manjka napoved porabe, no_mqtt_server sam požene consumption.py / consumption2.py (consumption_fallback.py).
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    TZ=Europe/Ljubljana \
+    MPLBACKEND=Agg
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN python -m pip install --no-cache-dir -r requirements.txt
+
+COPY run_marsi.py no_mqtt_server.py BHEE_simon_MQTT.py client.py prepare_data.py algo.py algo_marsi.py \
+     flat_grid.py graph.py api_client.py config.py thingsboard_send_data.py solar_calibration.py \
+     consumption.py consumption2.py consumption_fallback.py ./
+# devices.json se bere ob vsakem klicu: v docker-compose je priklopljen kot datoteka, da sprememba ne
+# potrebuje novega image. Kopija tu je samo rezerva, če ga ne priklopiš.
+COPY devices.json ./
+# chatbot/.env se NE kopira: spremenljivke pridejo iz --env-file / env_file (.env v mapi Weintek).
+COPY chatbot/mqtt-ai.py chatbot/ai_api.py ./chatbot/
+
+RUN mkdir -p cache/prices_data cache/sun_data cache/solar_factor graph_imgs
+
+CMD ["python", "-u", "run_marsi.py"]
+
+# docker compose -f docker-compose.marsi.yml up -d --build
+# ali brez compose:
+# docker build -f Dockerfile.marsi -t marsi .
+# docker run -d --restart unless-stopped --env-file .env -v marsi-cache:/app/cache --name marsi marsi

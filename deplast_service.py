@@ -99,7 +99,7 @@ def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, powe
     if kind == "discharge":
         available = (soc_pct - min_soc) / 100 * capacity_kwh
         battery = min(power_kw, min(available, share_hours * power_kw) / hours)
-        setpoint = max(floor, net_kw - battery)
+        setpoint = min(grid_limit, max(floor, net_kw - battery))  # odjem nikoli nad mejo (175)
         return ("discharging" if setpoint < 0 else "self_consumption"), round(setpoint, 1)
     return "self_consumption", round(min(grid_limit, max(floor, net_kw)), 1)
 

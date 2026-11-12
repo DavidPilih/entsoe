@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import paho.mqtt.client as mqtt
 import client as request_client
+from consumption_fallback import run_with_fallback
 from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, to_ms
 
 MQTT_USER = os.getenv("USER_MQTT")
@@ -120,7 +121,8 @@ def update_device(name, device_id, writer_thread, payload=None):
     request.setdefault("soc", soc)
     try:
         print(f"[server {name} +{time.perf_counter() - started:.2f}s] Začenjam pripravo in izračun ...", flush=True)
-        result = request_client.process_request(request)
+        # Manjka napoved porabe → požene consumption/consumption2.py in izračun ponovi (consumption_fallback.py).
+        result = run_with_fallback(name, lambda: request_client.process_request(request))
         print(f"[server {name} +{time.perf_counter() - started:.2f}s] Izračun in objava končana.", flush=True)
         return result
     finally:
@@ -241,8 +243,41 @@ def send_response(client, result, *, raise_on_error=False, base_topic=topic_res)
         print("NAPAKA pri pošiljanju:", exc)
 
 
+# Watchdog po napravah: "watchdogs": {"Marsigroup": 0/1, "Deplast": 0/1} v istem sporočilu kot globalni.
+# Vrednost naprave se izmenjuje (0/1) samo, dokler je naprava zdrava, sicer obstane (krmilnik vidi izpad):
+# - v zadnjih SETPOINT_TIMEOUT_MIN minutah je prišel setpoint na no_params/res/<naprava> s "success": true
+#   (BHEE_simon_MQTT za Marsigroup, deplast_service za Deplast),
+# - zadnji izračun urnika za napravo ni bil neuspešen.
+SETPOINT_TIMEOUT_MIN = 5
+_setpoint_seen = {}  # naprava -> (čas v s, success)
+_setpoint_lock = threading.Lock()
+
+
+def watched_devices():
+    """Naprave z vklopljenim realtime (fixed_marsi ali control) v devices.json."""
+    names = []
+    for name, settings in load_devices().items():
+        for section in ("fixed_marsi", "control"):
+            if ((settings.get(section) or {}).get("realtime") or {}).get("enabled"):
+                names.append(name)
+                break
+    return sorted(names)
+
+
+def device_healthy(name, now=None):
+    now = time.time() if now is None else now
+    with _setpoint_lock:
+        seen = _setpoint_seen.get(name)
+    if seen is None or not seen[1] or now - seen[0] > SETPOINT_TIMEOUT_MIN * 60:
+        return False
+    with _device_status_lock:
+        status = _device_status.get(name)
+    return not (status and status.get("success") is False)
+
+
 def watchdog_loop(client, stopping):
     watchdog = True
+    device_watchdogs = {}
     while not stopping.is_set():
         try:
             refresh_status = get_refresh_status()
@@ -255,6 +290,12 @@ def watchdog_loop(client, stopping):
                 "manual_schedule": manual_status,
                 "devices": get_devices_status(),
             }
+            for name in watched_devices():
+                value = device_watchdogs.get(name, True)
+                if device_healthy(name):
+                    value = not value  # izmenjuje se samo, ko je naprava zdrava
+                device_watchdogs[name] = value
+            payload["watchdogs"] = {name: int(device_watchdogs[name]) for name in watched_devices()}
             client.publish(topic_status, json.dumps(payload, ensure_ascii=False), retain=False)
         except Exception as exc:
             print("NAPAKA watchdog:", exc)
@@ -271,6 +312,8 @@ def on_connect(client, userdata, flags, reason_code, properties=None):
     if reason_code == 0:
         client.subscribe(topic_inp)
         client.subscribe(topic_status)
+        for name in watched_devices():
+            client.subscribe(f"{topic_res}/{name}")  # setpointi za watchdog po napravah
         print("Poslušam:", topic_inp)
     else:
         print("NAPAKA povezave MQTT:", reason_code)
@@ -290,6 +333,13 @@ def on_message(client, userdata, msg):
                             with _manual_status_lock:
                                 _manual_status[name] = status
                             print(f"Ročni urnik {name}: {status.get('message', '')}")
+            return
+        if msg.topic.startswith(topic_res + "/"):
+            # setpoint naprave (BHEE_simon_MQTT / deplast_service) – samo za watchdog, ni zahtevek
+            name = msg.topic[len(topic_res) + 1:]
+            ok = isinstance(payload, dict) and bool(payload.get("success"))
+            with _setpoint_lock:
+                _setpoint_seen[name] = (time.time(), ok)
             return
         userdata["executor"].submit(process_message, client, userdata["writer"], payload)
     except Exception as exc:

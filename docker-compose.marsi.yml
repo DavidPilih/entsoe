@@ -1,0 +1,17 @@
+# Zagon: docker compose -f docker-compose.marsi.yml up -d --build
+# Dnevnik: docker compose -f docker-compose.marsi.yml logs -f
+services:
+  marsi:
+    build:
+      context: .
+      dockerfile: Dockerfile.marsi
+    container_name: marsi
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - marsi-cache:/app/cache
+      - ./devices.json:/app/devices.json:ro
+    stop_grace_period: 30s
+
+volumes:
+  marsi-cache:

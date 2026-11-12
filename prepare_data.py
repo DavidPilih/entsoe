@@ -441,6 +441,9 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     # Ročni urnik: deleži baterije po Unix času v ms.
     manual = ([manual_schedule.get(to_ms(ts), 0.) for ts in timestamps]
               if manual_schedule is not None else None)
+    if fixed and fixed.get('algo') == 'marsi':
+        # Marsigroup: manual = setpoint na pragu [kW], upošteva ga BHEE_simon_MQTT; urnik ostane avtomatski.
+        manual = None
     progress("Začenjam optimizacijo baterije ...")
     # Brez fixed_marsi: nakup = BSP × (1 + margin), oddaja = BSP s sell_margin.
     buy_prices = prices_all if fixed else None
@@ -494,7 +497,9 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         progress("Rišem graf ...")
         intervals_needed = capacity / power * 4
         tomorrow = day + pd.DateOffset(days=1) if have_tomorrow else None
-        filename_png = (f"graph_imgs/intervals_{intervals_needed}_minprofit_{minimum_profit}"
+        # Ime naprave v imenu datoteke: Deplast in Marsigroup imata oba intervals_8.6 in bi se prepisovala.
+        device_tag = f"{unique_id.replace('/', '_')}_" if unique_id else ""
+        filename_png = (f"graph_imgs/{device_tag}intervals_{intervals_needed}_minprofit_{minimum_profit}"
                         f"_date_{day:%Y-%m-%d}{'_2day' if have_tomorrow else ''}"
                         f"{'_sun' if use_sun_data else ''}.png")
         os.makedirs(Path(filename_png).parent, exist_ok=True)

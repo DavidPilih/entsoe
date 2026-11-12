@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ročni urnik – test</title>
+<style>body{margin:0;padding:10px;background:#F4F6F9;font-family:Roboto,Arial}#w{background:#fff;border-radius:6px;padding:8px;max-width:520px;height:640px}</style>
+</head><body><div id="w"></div><pre id="out" style="font-size:11px;white-space:pre-wrap"></pre>
+<script>
+// lokalni test: python -m http.server 8768 (koren repozitorija) -> /tools/manual_schedule/test.html ; POST se samo izpiše
+Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch('/widgets/manual_schedule/' + f, { cache: 'reload' }).then(function (r) { return r.text(); }); })).then(function (f) {
+  var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+  var box = document.getElementById('w'); box.innerHTML = f[0];
+  window.confirm = function () { return true; };
+  var self = { ctx: { $container: [box], datasources: [{ entityId: '01f564f0-cd16-11f1-95da-21a288838072', entityType: 'DEVICE', entityName: 'Marsigroup' }], data: [],
+    http: { post: function (url, body) { window.lastPost = { url: url, body: body }; document.getElementById('out').textContent = url + '\n' + JSON.stringify(body).slice(0, 600); return { subscribe: function (ok) { setTimeout(function () { ok({ success: true }); }, 300); } }; } } } };
+  new Function('self', f[2])(self); self.onInit(); window.w = self;
+});
+</script></body></html>

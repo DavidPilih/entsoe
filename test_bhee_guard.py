@@ -69,6 +69,16 @@ class GuardTests(unittest.TestCase):
         fri = pd.Timestamp("2026-11-06 23:00", tz="Europe/Ljubljana")
         self.assertIsNone(realtime_command(fri, 30., 430., 20., {**fixed, "no_charge_nights": ["fri"]}, 200., True))
 
+    def test_manual_command(self):
+        from BHEE_simon_MQTT import manual_command
+        fixed = {"charge_grid_limit_kw": 185, "idle_setpoint_kw": 186}
+        self.assertEqual(manual_command(186, 50., fixed), ("idle", 186.))
+        self.assertEqual(manual_command(120, 50., fixed), ("charging", 120.))            # polni 70 kW
+        self.assertEqual(manual_command(185.5, 50., fixed), ("charging", 185.))          # meja 185
+        self.assertEqual(manual_command(30, 130., fixed), ("self_consumption", 30.))     # prazni 100 kW
+        self.assertEqual(manual_command(0, 130., fixed), ("self_consumption", 0.))
+        self.assertEqual(manual_command(40, None, fixed), ("charging", 40.))
+
     def test_disabled(self):
         self.assertEqual(apply_guards("self_consumption", 51.9, {}, 5., 5.), ("self_consumption", 51.9))
 

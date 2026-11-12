@@ -289,13 +289,15 @@ def handle_schedule_manual(payload, device_name, mqtt_client):
     if not isinstance(entries, list) or not entries:
         report_manual_status(mqtt_client, device_name, False, "'message' mora biti neprazen seznam [ts, vrednost].")
         return
+    # Marsigroup: setpoint na pragu 0–186 kW; ostale naprave: delež baterije −1..1. None = avtomatika.
+    low, high = (0, 186) if device_name == "Marsigroup" else (-1, 1)
     for entry in entries:
         if (
             not isinstance(entry, list) or len(entry) != 2
             or type(entry[0]) is not int or entry[0] < 0
-            or type(entry[1]) is not int or entry[1] not in (-1, 0, 1)
+            or not (entry[1] is None or (type(entry[1]) in (int, float) and low <= entry[1] <= high))
         ):
-            report_manual_status(mqtt_client, device_name, False, f"Neveljaven vnos {entry}; pričakovan [ts, -1/0/1].")
+            report_manual_status(mqtt_client, device_name, False, f"Neveljaven vnos {entry}; pričakovan [ts, {low}..{high} ali null].")
             return
 
     conn = None

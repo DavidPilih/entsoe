@@ -288,6 +288,9 @@ def process_request(payload, *, dry_run=False, manual_end=None):
     progress("Berem ročni urnik ...")
     manual = fetch_manual_schedule(device_id, day, end)
     progress(f"Ročni urnik prebran ({len(manual)} zapisov).")
+    if (device_settings(unique_id).get("fixed_marsi") or {}).get("algo") == "marsi":
+        # Marsigroup: ročni setpoint upošteva BHEE_simon_MQTT po intervalih; samodejni urnik se računa naprej.
+        manual = {}
     manual_days = {
         pd.Timestamp(ts, unit="ms", tz="UTC").tz_convert("Europe/Ljubljana").date()
         for ts in manual

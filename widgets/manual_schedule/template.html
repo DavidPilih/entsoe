@@ -1,0 +1,33 @@
+<div class="msw" id="msw">
+  <div class="msw-head">
+    <span class="msw-title">Ročni urnik</span>
+    <span class="msw-device" id="mswDevice"></span>
+  </div>
+
+  <div class="msw-row">
+    <div class="msw-seg" id="mswDay">
+      <button data-day="0" class="on">Danes</button><button data-day="1">Jutri</button>
+    </div>
+    <span class="msw-date" id="mswDate"></span>
+  </div>
+
+  <textarea id="mswInput" rows="6" spellcheck="false" autocomplete="off"
+    placeholder="06:00: 40&#10;14:00: auto&#10;22:00: 120"></textarea>
+
+  <div class="msw-help">
+    Vsaka vrstica: <b>čas: vrednost</b>. Velja od tega časa do naslednje vrstice (zadnja do 24:00).<br>
+    Vrednost = <b>setpoint na pragu v kW</b> (želen odjem iz omrežja, 0–186): <b>186</b> = mirovanje,
+    <b>0</b> = baterija pokrije vso porabo, vmes = odjem omejen na to vrednost. <b>auto</b> = avtomatika.
+    Pred prvo vrstico ostane avtomatika. Čas na 15 min.<br>
+    Primer: <code>06:00: 40</code> · <code>14:00: auto</code> · <code>22:00: 120</code>
+  </div>
+
+  <div class="msw-preview" id="mswPreview"></div>
+
+  <div class="msw-actions">
+    <button id="mswExample" class="msw-ghost">Vstavi primer</button>
+    <button id="mswSend" class="msw-primary" disabled>Pošlji kot ročni urnik</button>
+    <button id="mswClear" class="msw-ghost msw-danger">Počisti ročni urnik</button>
+  </div>
+  <div class="msw-status" id="mswStatus" role="status"></div>
+</div>

@@ -55,12 +55,12 @@
   "Deplast": {
     "db_name": "Weintek-Deplast",
     "sell_margin": 0,
-    "request": {"use_sun_data": true},
+    "request": {"use_sun_data": true, "minimum_profit": 15},
     "solar": {"device": "Deplast", "rated_power": "P_nazivna_SE_kW"},
     "solar_factor": 0.7,
     "control": {
       "workday_no_export": true, "export_limit_kw": 175, "sell_fee_eur_mwh": 14,
-      "charge_grid_limit_kw": 350, "min_soc_pct": 5,
+      "charge_grid_limit_kw": 175, "charge_power_frac": 0.6, "min_soc_pct": 5,
       "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
       "realtime": {"enabled": true, "interval_min": 2, "avg_minutes": 10},
       "dry_run": false
@@ -71,7 +71,7 @@
       "capacity": "HEE_kWh_nazivna"
     },
     "power_kw": 300,
-    "alarm": {"setpoint_timeout_min": 5, "watchdog_timeout_min": 1, "grid_limit_kw": 360, "grid_minutes": 3, "charge_kw": null, "min_soc_pct": 5, "empty_before": null, "export_limit_kw": 180, "repeat_min": 30, "channel": "ntfy",
+    "alarm": {"setpoint_timeout_min": 5, "watchdog_timeout_min": 1, "grid_limit_kw": 185, "grid_minutes": 3, "charge_kw": null, "min_soc_pct": 5, "empty_before": null, "export_limit_kw": 180, "repeat_min": 30, "channel": "ntfy",
               "grid_key": "P_prag_kW", "battery_key": "P_HEE_kW", "soc_key": "HEE_SOC"},
     "latitude": 46.2328462, "longitude": 15.2695447
   }

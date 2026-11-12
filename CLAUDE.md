@@ -41,6 +41,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   zadnje ure (0.5–1.5) × `fixed_marsi.pessimism` (1.05, ne v zadnji uri okna); nato `algo_marsi`), `MarsiMqtt`
   (setpoint na `no_params/res/Marsigroup`, ob napaki zadnji shranjeni). TB telemetrija enaka kot client.
   Nadomesti `BHEE_simon_MQTT.py`; z `"own_service": true` v devices.json ga `no_mqtt_server` preskoči (bere se sproti).
+- `Dockerfile.marsi` + `docker-compose.marsi.yml` + `run_marsi.py`: en kontejner, ki poganja `no_mqtt_server.py`, `BHEE_simon_MQTT.py` in `chatbot/mqtt-ai.py` (vsak v svojem procesu, ob padcu ponovni zagon čez 30 s). `consumption_fallback.py`: ko `prepare_data` javi "Manjka veljaven forecast_consumption[kW]", `no_mqtt_server.update_device` požene `consumption2.py` (Marsigroup/Deplast) oz. `consumption.py` (03-enerArkAgg) in izračun ponovi enkrat; ista skripta največ enkrat na 60 min.
 - `oldpy/` – zastarela koda, ne uporabljaj kot vzor. Pred brisanjem "neuporabljene" kode preveri tudi `chatbot/`.
 
 ## Naprave in ključi

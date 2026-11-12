@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>chatbot2 – test</title>
+<style>body{margin:0;background:#F4F6F9;font-family:Roboto,Arial} .fake{height:1200px;padding:10px;color:#889}</style>
+</head><body><div class="fake">Dashboard (lokalni test widgeta chatbot2). Odpri z: python -m http.server 8767 → /tools/chatbot_widget/test.html</div><!-- kot TB na telefonu: 1x1 widget v elementu s transform + overflow hidden, daleč spodaj -->
+<div style="position:absolute; top:2400px; left:8px; width:15px; height:30px; transform:translate3d(0,0,0); overflow:hidden"><div id="w" style="width:100%;height:100%"></div></div>
+<script>
+Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch('/widgets/chatbot2/' + (f === 'controller.js' ? 'build/' : '') + f, { cache: 'reload' }).then(function (r) { return r.text(); }); })).then(function (f) {
+  // CSS iz zavihka CSS v TB velja samo znotraj widgeta -> tukaj ga namenoma NE vstavimo globalno
+  var box = document.getElementById('w'); box.innerHTML = f[0];
+  var self = { ctx: { $container: [box], datasources: [], data: [], http: { post: function () { return { subscribe: function () {} }; } } } };
+  new Function('self', f[2])(self); self.onInit(); window.chat = self;
+});
+</script></body></html>
