@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hiša (Marsi) – test</title></head>
+<body style="margin:0;padding:8px;background:#F4F6F9"><div id="w" style="width:min(700px,100%);height:520px;background:#fff;padding:8px;box-sizing:border-box;border-radius:6px"></div>
+<script>
+// lokalni test: python -m http.server 8769 (koren repozitorija) -> /tools/marsi_dash/hisa_test.html?s=day|eve|night
+var SC = { day: { P_SE_kW: 36.4, P_objekt_kW: 126.9, P_HEE_kW: 60.2, P_prag_kW: 30.3, HEE_SOC: 52 },
+           sunny: { P_SE_kW: 160, P_objekt_kW: 70, P_HEE_kW: -85, P_prag_kW: -5, HEE_SOC: 64 },
+           night: { P_SE_kW: 0, P_objekt_kW: 75, P_HEE_kW: -110, P_prag_kW: 185, HEE_SOC: 38 } };
+var s = SC[new URLSearchParams(location.search).get('s') || 'day'];
+Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch('/widgets/marsi/hisa_iso/' + f, { cache: 'reload' }).then(function (r) { return r.text(); }); })).then(function (f) {
+  var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+  var box = document.getElementById('w'); box.innerHTML = f[0];
+  var self = { ctx: { $container: [box], width: box.clientWidth, height: box.clientHeight,
+    data: Object.keys(s).map(function (k) { return { dataKey: { name: k }, data: [[Date.now(), s[k]]] }; }) } };
+  new Function('self', f[2])(self); self.onInit(); window.w = self;
+});
+</script></body></html>

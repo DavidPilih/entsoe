@@ -58,9 +58,10 @@
     "request": {"use_sun_data": true, "minimum_profit": 15},
     "solar": {"device": "Deplast", "rated_power": "P_nazivna_SE_kW"},
     "solar_factor": 0.7,
+    "plan_day_ahead": true,
     "control": {
       "workday_no_export": true, "export_limit_kw": 175, "sell_fee_eur_mwh": 14,
-      "charge_grid_limit_kw": 175, "charge_power_frac": 0.6, "min_soc_pct": 5,
+      "charge_grid_limit_kw": 165, "charge_power_frac": 0.6, "min_soc_pct": 5,
       "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
       "realtime": {"enabled": true, "interval_min": 2, "avg_minutes": 10},
       "dry_run": false

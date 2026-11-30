@@ -97,3 +97,48 @@ class DeplastAlgoTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DayAheadPlanTests(unittest.TestCase):
+    """client.day_ahead_points / day_ahead_telemetry: plan za jutri enkrat v plan_da_*."""
+
+    def balance(self, start, n):
+        t0 = pd.Timestamp(start, tz="Europe/Ljubljana")
+        return [{"time": t0 + pd.Timedelta(minutes=15 * i), "battery_kw": 10., "grid_kw": 50., "solar_kw": 5.,
+                 "consumption_kw": 45., "soc": 0.5} for i in range(n)]
+
+    def test_full_day_points(self):
+        from client import day_ahead_points
+        day = pd.Timestamp("2026-11-27", tz="Europe/Ljubljana")
+        bal = self.balance("2026-11-26 13:00", 11 * 4) + self.balance("2026-11-27 00:00", 96)
+        pts = day_ahead_points(bal, day, day + pd.DateOffset(days=1))
+        self.assertEqual(len(pts), 2 * 96)
+        self.assertEqual(pts[0]["ts"], int(day.timestamp() * 1000))
+        self.assertEqual(pts[0]["values"]["plan_da_battery[kW]"], 10.)
+        self.assertEqual(pts[1], {"ts": int(day.timestamp() * 1000) + Q, "values": {"plan_da_soc[%]": 50.}})
+
+    def test_partial_day_is_skipped(self):
+        from client import day_ahead_points
+        day = pd.Timestamp("2026-11-27", tz="Europe/Ljubljana")
+        self.assertIsNone(day_ahead_points(self.balance("2026-11-27 00:00", 60), day, day + pd.DateOffset(days=1)))
+
+    def test_dst_day_has_92_intervals(self):
+        from client import day_ahead_points
+        day = pd.Timestamp("2027-03-28", tz="Europe/Ljubljana")
+        pts = day_ahead_points(self.balance("2027-03-28 00:00", 92), day, day + pd.DateOffset(days=1))
+        self.assertEqual(len(pts), 2 * 92)
+
+    def test_only_when_enabled_and_not_written(self):
+        from unittest import mock
+        import client
+        day = pd.Timestamp("2026-11-26", tz="Europe/Ljubljana")
+        bal = self.balance("2026-11-27 00:00", 96)
+        req = {"next_day": True, "unique_id": "Deplast"}
+        with mock.patch.object(client, "day_ahead_written", return_value=False):
+            self.assertEqual(len(client.day_ahead_telemetry("id", bal, day, req)), 192)
+            self.assertEqual(client.day_ahead_telemetry("id", bal, day, {**req, "next_day": False}), [])
+            self.assertEqual(client.day_ahead_telemetry("id", bal, day, {**req, "unique_id": "Marsigroup"}), [])
+        with mock.patch.object(client, "day_ahead_written", return_value=True):
+            self.assertEqual(client.day_ahead_telemetry("id", bal, day, req), [])
+        with mock.patch.object(client, "day_ahead_written", side_effect=RuntimeError("baza")):
+            self.assertEqual(client.day_ahead_telemetry("id", bal, day, req), [])

@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Primerjava – test</title></head>
+<body style="margin:0;padding:8px;background:#F4F6F9"><div id="w" style="width:100%;max-width:1100px;height:900px;background:#fff;border-radius:6px"></div>
+<script>
+// lokalni test: python -m http.server 8771 (v korenu repozitorija), nato /tools/deplast_dash/primerjava_test.html
+// podatki: python tools/deplast_dash/fetch_test_data.py ; ?da=1 doda izmišljen plan_da_* (plan × 1,1) za preverbo črte
+var base = '/widgets/deplast/primerjava/';
+Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch(base + f, { cache: 'reload' }).then(function (r) { return r.text(); }); })
+  .concat([fetch('/tools/deplast_dash/test_data.json', { cache: 'reload' }).then(function (r) { return r.json(); })])).then(function (f) {
+  var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+  var box = document.getElementById('w'); box.innerHTML = f[0];
+  var td = f[3], data = Object.keys(td.data).map(function (k) { return { dataKey: { name: k }, data: td.data[k] }; });
+  if (location.search.indexOf('da=1') >= 0) {
+    [['forecast_battery[kW]', 'plan_da_battery[kW]'], ['forecasted_soc[%]', 'plan_da_soc[%]'], ['forecast_consumption[kW]', 'plan_da_consumption[kW]'],
+     ['forecast_grid[kW]', 'plan_da_grid[kW]'], ['forecast_solar[kW]', 'plan_da_solar[kW]']].forEach(function (p) {
+      var src = td.data[p[0]] || [];
+      data.push({ dataKey: { name: p[1] }, data: src.slice(96).map(function (x) { return [x[0], x[1] * 1.1]; }) });
+    });
+  }
+  var self = { ctx: { $container: [box], data: data,
+    defaultSubscription: { subscriptionTimewindow: { minTime: td.from, maxTime: td.to }, timeWindowConfig: { aggregation: { limit: 50000 } } } } };
+  new Function('self', f[2])(self); self.onInit(); window.w = self;
+});
+</script></body></html>

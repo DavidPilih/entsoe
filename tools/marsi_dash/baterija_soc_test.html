@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Baterija SOC – test</title></head>
+<body style="margin:0;padding:8px;background:#F4F6F9"><div id="w" style="width:420px;height:240px;background:#fff;padding:8px;box-sizing:border-box;border-radius:6px"></div>
+<script>
+// lokalni test: python tools/domzale/harness_server.py ne streže widgets/marsi -> uporabi http.server 8769 + vzorčni podatki
+var day = new Date(); day.setHours(0, 0, 0, 0); var d0 = day.getTime(), now = Date.now(), S = 1800000;
+var soc = [], pw = [], fc = [];
+for (var t = d0 + S / 2; t < d0 + 48 * S; t += S) {
+  var h = (t - d0) / 3600000;
+  var v = h < 22 && h >= 6 ? Math.max(5, 100 - (h - 6) * 9) : (h >= 22 ? Math.min(100, 5 + (h - 22) * 30) : Math.min(100, 30 + h * 18));
+  var p = (h < 4 || h >= 22) ? -110 : (h < 6 ? 0 : 50);
+  if (t <= now) { soc.push([t, v]); pw.push([t, p]); } else fc.push([t, v]);
+}
+Promise.all(['template.html', 'style.css', 'controller.js'].map(function (f) { return fetch('/widgets/marsi/baterija_soc/' + f, { cache: 'reload' }).then(function (r) { return r.text(); }); })).then(function (f) {
+  var st = document.createElement('style'); st.textContent = f[1]; document.head.appendChild(st);
+  var box = document.getElementById('w'); box.innerHTML = f[0];
+  var self = { ctx: { $container: [box], data: [{ dataKey: { name: 'HEE_SOC' }, data: soc }, { dataKey: { name: 'P_HEE_kW' }, data: pw }, { dataKey: { name: 'forecasted_soc[%]' }, data: fc }] } };
+  new Function('self', f[2])(self); self.onInit(); window.w = self;
+});
+</script></body></html>

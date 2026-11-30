@@ -528,9 +528,42 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     return result, database_data
 
 
+def bsp_cene_obdobje(od, do, datoteka):
+    """BSP (SI) cene od 'od' do vključno 'do' z enim requestom, urna povprečja v CSV."""
+    import requests
+    url = "https://api.energy-charts.info/v2/price"
+    r = requests.get(url, params={"bzn": "SI", "start": od, "end": do}, timeout=60)
+    r.raise_for_status()
+    data = r.json()
+
+    cas = [d["timestamp"] for d in data["data"]]
+    cena = [d["values"]["day_ahead_price"] for d in data["data"]]
+    df = pd.DataFrame({"cas": pd.to_datetime(cas, utc=True), "cena": cena})
+    print("Prenesenih cen:", len(df), "enota:", data.get("unit"), "resolucija:", data.get("resolution"))
+
+    # urno povprečje po UTC urah, da ima 25. 10. uro 02:00 dvakrat
+    df["ura_utc"] = df["cas"].dt.floor("h")
+    urne = df.groupby("ura_utc").agg(cena=("cena", "mean"), n=("cena", "count")).reset_index()
+    lokalno = urne["ura_utc"].dt.tz_convert("Europe/Ljubljana")
+    urne["datum"] = lokalno.dt.strftime("%Y-%m-%d")
+    urne["ura"] = lokalno.dt.strftime("%H:00")
+    urne = urne[(urne["datum"] >= od) & (urne["datum"] <= do)]
+    urne["cena"] = urne["cena"].round(2)
+    urne[["datum", "ura", "cena", "n"]].to_csv(
+        datoteka, sep=";", index=False, header=["datum", "ura", "cena (EUR/MWh)", "stevilo intervalov"])
+
+    print("Shranjeno v", datoteka, "-", len(urne), "ur")
+    print("Ure, ki nimajo 4 intervalov:", urne[urne["n"] != 4][["datum", "ura", "n"]].values.tolist())
+    print("Prve ure:", urne[["datum", "ura", "cena"]].head(6).values.tolist())
+    return urne
+
+
 if __name__ == "__main__":
 
     try:
+
+        bsp_cene_obdobje("2026-09-01", "2026-09-30", "cene_september.csv")
+        raise SystemExit
         
         result = main(capacity=10, power=5, minimum_profit=10, date="2026-05-14", lat=46.8894, lng=15.458, from_time="00:00", soc="0.0", include_next_day=False, margin=0.1)
         print("uspelo")

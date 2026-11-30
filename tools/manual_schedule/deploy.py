@@ -7,7 +7,7 @@ import json, os, sys, uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
-import config  # naloži .env
+sys.path.insert(0, os.path.dirname(HERE)); import config_nopandas  # noqa: F401 – naloži .env (brez pandas, če je blokiran)
 from thingsboard_send_data import _request
 
 FQN = "manual_schedule_input"

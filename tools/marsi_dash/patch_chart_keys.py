@@ -7,7 +7,7 @@ Kopija dashboarda pred spremembo v backup/. Brisanje je samo iz nastavitev widge
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
-import config  # naloži .env
+sys.path.insert(0, os.path.dirname(HERE)); import config_nopandas  # noqa: F401 – naloži .env (brez pandas, če je blokiran)
 from thingsboard_send_data import _request
 
 DASHBOARD_ID = "f8054ed0-d29a-11f1-95da-21a288838072"

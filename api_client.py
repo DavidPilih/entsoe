@@ -78,6 +78,14 @@ def scrap_data(filename, start, end):
             df.columns = ["time", "price"]
             df["time"] = df["time"].dt.tz_localize(None)
 
+        # Energy-Charts vrne cene do VKLJUČNO končnega dne (po ~12:00 že jutrišnje) → obdržimo samo [start, end).
+        # Časi v df so lokalni (brez časovnega pasu), zato mejo pretvorimo enako.
+        start_local = pd.Timestamp(start).tz_localize(None) if pd.Timestamp(start).tzinfo else pd.Timestamp(start)
+        end_local = pd.Timestamp(end).tz_localize(None) if pd.Timestamp(end).tzinfo else pd.Timestamp(end)
+        df = df[(df["time"] >= start_local) & (df["time"] < end_local)].reset_index(drop=True)
+        if df.empty:
+            raise ValueError(f"Ni cen med {start_local} in {end_local}.")
+
         # Shranjevanje
         target_dir = os.path.dirname(os.path.abspath(filename))
         fd, tmp_path = tempfile.mkstemp(dir=target_dir, suffix=".xlsx")

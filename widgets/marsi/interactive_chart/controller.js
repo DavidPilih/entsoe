@@ -434,7 +434,11 @@ var HIDDEN_DATA_KEYS = [
     'total_capacity[kWh]',
     'forecast_grid_to_battery[kW]', 'forecast_solar_to_battery[kW]',
     // Marsigroup: prejem/oddaja sta na traku energijskih tokov, na grafu podvajata napoved omrežja
-    'forecast_grid_import[kW]', 'forecast_grid_export[kW]'
+    'forecast_grid_import[kW]', 'forecast_grid_export[kW]',
+    // Marsigroup: brez osi cene -> tudi črte cene ni (fiksna tarifa je v widgetu Cene elektrike)
+    'price', 'bsp cena',
+    // Marsigroup: sun_percent podvaja "Sonce – napoved" (ostane za lokalni izračun SOC)
+    'sun_percent', 'sun_data'
 ];
 
 function isHiddenDataKey(dataKey) {
@@ -563,8 +567,11 @@ self.onInit = function () {
         '    <button id="cancelSchedule" type="button" title="Zavrzi spremembe in vrni zadnji shranjeni urnik" style="display:none; background:#fff; color:#31506e; border:1px solid #c9d6e3; border-radius:4px; padding:5px 13px; margin-left:6px; cursor:pointer;">Prekliči</button>' +
         '    <span id="saveScheduleStatus" role="status" style="font-size:12px; margin-left:8px;"></span>' +
         '    <span style="display:flex; gap:4px; margin-left:8px;">' +
-        '      <button id="zoomOut" type="button" title="Oddalji" aria-label="Oddalji" style="display:none;">−</button>' +
-        '      <button id="zoomIn" type="button" title="Približaj" aria-label="Približaj" style="display:none;">+</button>' +
+        // Marsigroup: gumbi za časovno obdobje so skriti (David: brez gumbov) – obdobje se spreminja s pinchom/kolescem
+        '      <button id="panLeft" type="button" title="Prej" aria-label="Prej" style="display:none; border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">◀</button>' +
+        '      <button id="zoomOut" type="button" title="Daljše obdobje" aria-label="Oddalji" style="display:none; border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">−</button>' +
+        '      <button id="zoomIn" type="button" title="Krajše obdobje" aria-label="Približaj" style="display:none; border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">+</button>' +
+        '      <button id="panRight" type="button" title="Pozneje" aria-label="Pozneje" style="display:none; border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">▶</button>' +
         '      <button id="zoomReset" type="button" title="Pokaži cel dan" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">Cel dan</button>' +
         '      <button id="forecastToggle" type="button" title="Prikaži / skrij napovedi (črtkano)" style="border:1px solid #d8e2ee; border-radius:6px; padding:5px 10px; background:#f8fafc; color:#31506e; font-size:12px; cursor:pointer;">Napoved</button>' +
         '    </span>' +
@@ -579,9 +586,9 @@ self.onInit = function () {
         '    <span id="rangeLabel" style="font-size:12px; color:#555; margin-left:12px;"></span>' +
         '  </div>' +
         '  <div id="chartWrap" style="position:relative; flex:1; min-height:0; min-width:0; width:100%; padding:4px 8px 0; border:1px solid #edf1f5; border-radius:10px; background:#fff; box-sizing:border-box;">' +
-        '    <canvas id="myChart" style="display:block; max-width:100%; width:100%; height:100%; cursor:grab;"></canvas>' +
+        '    <canvas id="myChart" style="display:block; max-width:100%; width:100%; height:100%; cursor:grab; touch-action:pan-y;"></canvas>' +
         '  </div>' +
-        '  <div id="flowWrap" style="position:relative; height:92px; flex-shrink:0; min-width:0; width:100%; padding:0 8px; border:1px solid #edf1f5; border-radius:10px; background:#fff; box-sizing:border-box;">' +
+        '  <div id="flowWrap" style="position:relative; height:46px; flex-shrink:0; min-width:0; width:100%; padding:0 8px; border:1px solid #edf1f5; border-radius:10px; background:#fff; box-sizing:border-box;">' +
         '    <canvas id="flowTrack" style="display:block; max-width:100%; width:100%; height:100%;"></canvas>' +
         '  </div>' +
         '  <div id="trackWrap" style="display:none; position:relative; height:96px; flex-shrink:0; min-width:0; width:100%; padding:0 8px 6px; border:1px solid #edf1f5; border-radius:10px; background:#fff; box-sizing:border-box;">' +
@@ -632,7 +639,7 @@ self.onInit = function () {
     var panState = null;
     var baseDay = selectedDayBounds(ctx);
     // Na telefonu gumb "Cel dan" preklaplja med celim dnem in 4-urnim oknom.
-    var phoneFullDay = false;
+    var phoneFullDay = false;  // Marsigroup: telefon privzeto pokaže 4 ure (3 h nazaj + 1 h naprej), "Cel dan" preklopi
     function isPhone() {
         return container.clientWidth > 0 && container.clientWidth < PHONE_WIDTH_PX;
     }
@@ -822,7 +829,10 @@ self.onInit = function () {
                             : zoomTicks(axis.min, axis.max, width);
                     }
                 },
+                // Marsigroup: brez osi cene (David 2026-11-25) – ostaneta samo kW (levo) in %.
+                // Os 'y' ostane skrita, ker je privzeta os za serije brez enote.
                 y: {
+                    display: false,
                     position: 'left',
                     beginAtZero: false,
                     title: { display: true, text: 'Cena' }
@@ -841,12 +851,11 @@ self.onInit = function () {
                 },
                 yPower: {
                     type: 'linear',
-                    position: 'right',
+                    position: 'left',
                     title: { display: true, text: 'Moč [kW]' },
                     ticks: {
                         callback: function (value) { return value + ' kW'; }
-                    },
-                    grid: { drawOnChartArea: false }
+                    }
                 }
             },
             plugins: {
@@ -996,7 +1005,7 @@ self.onInit = function () {
         applyZoom(chart.scales.x.getValueForPixel(x), event.deltaY < 0 ? 0.8 : 1.25);
     }
     function startPan(event) {
-        if (event.button !== 0 || panState) return;
+        if (event.button !== 0 || panState || pinch) return;   // med pinchom ni premika
         var area = chart.chartArea;
         var rect = canvasElement.getBoundingClientRect();
         if (!area || !rect.width || !rect.height || area.right <= area.left) return;
@@ -1016,7 +1025,7 @@ self.onInit = function () {
         canvasElement.setPointerCapture(event.pointerId);
     }
     function movePan(event) {
-        if (!panState || event.pointerId !== panState.pointerId) return;
+        if (!panState || pinch || event.pointerId !== panState.pointerId) return;
         if (Math.abs(event.clientX - panState.startX) < 3 && !panState.moved) return;
         panState.moved = true;
         var offset = (event.clientX - panState.startX) /
@@ -1040,6 +1049,60 @@ self.onInit = function () {
             if (ctx._renderTrack) ctx._renderTrack();
         }
     }
+    // Pinch (dva prsta skupaj/narazen) na telefonu: spremeni prikazano obdobje okoli sredine med prstoma.
+    // touch-action:pan-y na canvasu pusti navpično drsenje strani, pinch in vodoravni premik dobi graf.
+    // Med pinchom se premik z enim prstom prekine; manjkajoči podatki se naložijo ob koncu pincha.
+    var touches = {};
+    var pinch = null;
+    function touchList() { return Object.keys(touches).map(function (k) { return touches[k]; }); }
+    function pinchInfo() {
+        var t = touchList(), rect = canvasElement.getBoundingClientRect();
+        var mid = (t[0].x + t[1].x) / 2;
+        var px = (mid - rect.left) * chart.width / rect.width;
+        return { dist: Math.max(10, Math.abs(t[0].x - t[1].x)), anchor: chart.scales.x.getValueForPixel(px) };
+    }
+    canvasElement.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'touch') return;
+        touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (touchList().length === 2) {
+            if (panState) {
+                if (canvasElement.hasPointerCapture(panState.pointerId)) canvasElement.releasePointerCapture(panState.pointerId);
+                panState = null;
+            }
+            pinch = pinchInfo();
+        }
+    }, true);
+    canvasElement.addEventListener('pointermove', function (e) {
+        if (!touches[e.pointerId]) return;
+        touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (!pinch || touchList().length !== 2) return;
+        var now = pinchInfo();
+        var factor = pinch.dist / now.dist;          // prsta narazen -> factor < 1 -> krajše obdobje
+        if (Math.abs(factor - 1) < 0.03) return;
+        applyZoomLocal(pinch.anchor, factor);
+        pinch = pinchInfo();
+        e.preventDefault();
+    }, true);
+    function endTouch(e) {
+        if (!touches[e.pointerId]) return;
+        delete touches[e.pointerId];
+        if (pinch && touchList().length < 2) { pinch = null; requestVisibleData(); }
+    }
+    canvasElement.addEventListener('pointerup', endTouch, true);
+    canvasElement.addEventListener('pointercancel', endTouch, true);
+    // kot applyZoom, a podatke naloži šele ob koncu pincha (ne ob vsakem premiku prstov)
+    function applyZoomLocal(anchor, factor) {
+        var axis = chart.scales.x;
+        var span = axis.max - axis.min;
+        var nextSpan = Math.max(MIN_ZOOM_MS, Math.min(MAX_ZOOM_MS, span * factor));
+        if (Math.abs(nextSpan - span) < 1) return;
+        var fraction = Math.max(0, Math.min(1, (anchor - axis.min) / span));
+        var nextMin = anchor - fraction * nextSpan;
+        zoomRange = { min: nextMin, max: nextMin + nextSpan };
+        chart.update('none');
+        updateZoomButtons();
+        if (ctx._renderTrack) ctx._renderTrack(true);
+    }
     canvasElement.addEventListener('wheel', zoomAtPointer, { passive: false });
     trackCanvas.addEventListener('wheel', zoomAtPointer, { passive: false });
     canvasElement.addEventListener('pointerdown', startPan);
@@ -1052,6 +1115,19 @@ self.onInit = function () {
     zoomOutButton.addEventListener('click', function () {
         applyZoom((chart.scales.x.min + chart.scales.x.max) / 2, 2);
     });
+    // Premik obdobja za polovico prikazanega razpona (naloži manjkajoče podatke kot pri povečavi)
+    function shiftView(direction) {
+        var axis = chart.scales.x;
+        var span = axis.max - axis.min;
+        var delta = direction * span / 2;
+        zoomRange = { min: axis.min + delta, max: axis.max + delta };
+        chart.update('none');
+        updateZoomButtons();
+        requestVisibleData();
+        if (ctx._renderTrack) ctx._renderTrack();
+    }
+    container.querySelector('#panLeft').addEventListener('click', function () { shiftView(-1); });
+    container.querySelector('#panRight').addEventListener('click', function () { shiftView(1); });
     var forecastToggle = container.querySelector('#forecastToggle');
     ctx._showForecast = loadShowForecast();
     function updateForecastToggle() {
@@ -1466,7 +1542,8 @@ self.onInit = function () {
         flowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    // Trije pasovi: baterija (polni/prazni), omrežje (prejem/oddaja), lastna raba (delež).
+    // Marsigroup (David 2026-11-25): samo pas baterije (polni/prazni) z legendo, brez omrežja,
+    // lastne rabe in brez napisa ob pasu.
     function renderFlow() {
         var w = flowCanvas.clientWidth, h = flowCanvas.clientHeight;
         flowCtx.clearRect(0, 0, w, h);
@@ -1474,14 +1551,11 @@ self.onInit = function () {
         if (!area || !chart.scales.x) return;
         var left = area.left, right = area.right, axis = chart.scales.x;
         var model = scheduleModel();
-        var lanes = [
-            { name: 'Baterija', y: 20 }, { name: 'Omrežje', y: 43 }, { name: 'Lastna raba', y: 66 }
-        ];
+        var lanes = [{ name: '', y: 20 }];
         var laneH = 18;
 
         // Legenda
-        var legend = [['polni', 'Baterija polni'], ['prazni', 'Baterija prazni'], ['prejem', 'Prejem iz omrežja'],
-            ['oddaja', 'Oddaja v omrežje'], ['lastna', 'Lastna raba']];
+        var legend = [['polni', 'Polnjenje'], ['prazni', 'Praznjenje']];
         flowCtx.font = '11px sans-serif';
         flowCtx.textBaseline = 'middle';
         flowCtx.textAlign = 'left';
@@ -1506,7 +1580,7 @@ self.onInit = function () {
             var room = Math.max(20, left - 8), size = 11;
             flowCtx.font = size + 'px sans-serif';
             while (size > 8 && flowCtx.measureText(lane.name).width > room) flowCtx.font = (--size) + 'px sans-serif';
-            flowCtx.fillText(lane.name, Math.max(6, left - 6), lane.y + laneH / 2);
+            if (lane.name) flowCtx.fillText(lane.name, Math.max(6, left - 6), lane.y + laneH / 2);
             flowCtx.font = '11px sans-serif';
         });
 
@@ -1523,16 +1597,6 @@ self.onInit = function () {
                 flowCtx.fillStyle = FLOW_COLORS[flow.batteryState];
                 flowCtx.fillRect(x0, lanes[0].y + 1, x1 - x0, laneH - 2);
             }
-            if (flow.gridState) {
-                flowCtx.globalAlpha = 0.85;
-                flowCtx.fillStyle = FLOW_COLORS[flow.gridState];
-                flowCtx.fillRect(x0, lanes[1].y + 1, x1 - x0, laneH - 2);
-            }
-            if (flow.selfShare !== null && flow.selfShare > 0.01) {
-                flowCtx.globalAlpha = 0.85;
-                flowCtx.fillStyle = FLOW_COLORS.lastna;
-                flowCtx.fillRect(x0, lanes[2].y + 1, x1 - x0, laneH - 2);
-            }
         }
         flowCtx.globalAlpha = 1;
 
@@ -1544,8 +1608,7 @@ self.onInit = function () {
             var f = energyFlowAt(model, Math.floor(hoverTime / SOC_INTERVAL_MS) * SOC_INTERVAL_MS);
             if (f) {
                 function kw(v) { return v === null ? '–' : v.toLocaleString('sl-SI', { maximumFractionDigits: 1 }) + ' kW'; }
-                var text = 'Baterija ' + kw(f.battery) + ' · prejem ' + kw(f.imported) + ' · oddaja ' + kw(f.exported) +
-                    ' · lastna raba ' + (f.selfShare === null ? '–' : Math.round(f.selfShare * 100) + ' %');
+                var text = (f.batteryState === 'polni' ? 'polni ' : f.batteryState === 'prazni' ? 'prazni ' : '') + kw(f.battery);
                 flowCtx.font = '11px sans-serif';
                 var tw = flowCtx.measureText(text).width + 12;
                 var hx = axis.getPixelForValue(hoverTime);
@@ -2024,6 +2087,8 @@ self.onDataUpdated = function () {
         }).filter(function (point) {
             return isFinite(point.x) && (isIntervalForecast || point.y != null) && (point.y == null || isFinite(point.y)) &&
                 (!(isActivePower || measured) || point.x <= updateNow) &&
+                // Marsigroup: napoved samo za naprej (od trenutnega 15-min intervala dalje), nikoli za nazaj
+                (!isIntervalForecast || point.x + SOC_INTERVAL_MS > updateNow) &&
                 (!isForecastSoc || point.x >= updateNow);
         }).sort(function (a, b) { return a.x - b.x; });
         // Actual battery telemetry ends at now; forecast_battery is the separate planned power.
@@ -2056,7 +2121,7 @@ self.onDataUpdated = function () {
             _consumptionRole: forecastRole,
             _consumptionSource: consumptionSource(ctx.data[i]),
             label: label,
-            yAxisID: isPercentDataKey(dataKey) ? 'yPercent' : (isKwDataKey(dataKey) ? 'yPower' : 'y'),
+            yAxisID: isPercentDataKey(dataKey) ? 'yPercent' : (isKwDataKey(dataKey) || measured ? 'yPower' : 'y'),
             data: seriesData,
             borderColor: forecastRole && forecastRole !== 'mean' ? 'rgba(21, 149, 107, 0.65)' : color,
             backgroundColor: forecastRole ? CONSUMPTION_RANGE_COLOR : color,
@@ -2158,8 +2223,9 @@ self.onDestroy = function () {
             if (scale.title) scale.title.display = !narrow;
             scale.ticks.font = small;
         });
-        // Odstotki (SOC) so vidni v oblačku ob dotiku; os bi vzela preveč širine.
-        options.scales.yPercent.display = narrow ? false : ctx._wideAxes.percentDisplay;
+        // Marsigroup (David 2026-11-25): os % (SOC) tudi na telefonu, kompaktna (manjša pisava, korak 25 %).
+        options.scales.yPercent.display = ctx._wideAxes.percentDisplay;
+        options.scales.yPercent.ticks.stepSize = narrow ? 25 : 20;
         options.scales.yPower.ticks.callback = narrow
             ? function (value) { return value; }
             : ctx._wideAxes.powerCallback;
@@ -2175,7 +2241,7 @@ self.onDestroy = function () {
         setStyles(header, narrow, { gap: '6px', padding: '6px 8px' });
         setStyles(profit, narrow, { whiteSpace: 'normal', marginLeft: '0', width: '100%', fontSize: '12px', boxSizing: 'border-box' });
         setStyles(root.querySelector('#typePicker'), narrow, { marginLeft: '0', flexWrap: 'wrap' });
-        root.querySelectorAll('#typePicker button, #zoomReset').forEach(function (button) {
+        root.querySelectorAll('#typePicker button, #zoomReset, #zoomIn, #zoomOut, #panLeft, #panRight, #forecastToggle').forEach(function (button) {
             setStyles(button, narrow, { padding: '7px 9px', fontSize: '12px' });
         });
         setStyles(root.querySelector('#chartWrap'), narrow, { padding: '2px 2px 0' });
@@ -2228,7 +2294,9 @@ self.onDestroy = function () {
     var originalDataUpdated = self.onDataUpdated;
 
     // Na telefonu so te serije privzeto skrite; uporabnik jih lahko prikaže v legendi.
-    var MOBILE_HIDDEN = [/^active_power_total/i, /^consumption\[kw\]/i, /^omrežje – napoved/i, /^omrežje – izmerjeno/i];
+    var MOBILE_HIDDEN = [/^active_power_total/i, /^consumption\[kw\]/i];
+    // Marsigroup (David 2026-11-25): privzeto samo poraba, sonce, omrežje in SOC; ostalo se vklopi v legendi
+    var DEFAULT_HIDDEN = [/^hranilnik/i, /^spodnja meja porabe/i, /^zgornja meja porabe/i];
     var NARROW_PX = 560;
     function hiddenSeries() {
         return self.ctx._hiddenSeries || (self.ctx._hiddenSeries = {});
@@ -2236,12 +2304,14 @@ self.onDestroy = function () {
     function applyMobileDefaults() {
         var chart = self.ctx.myChart;
         var root = self.ctx.$container && self.ctx.$container[0];
-        if (!chart || !root || !root.clientWidth || root.clientWidth >= NARROW_PX) return;
+        if (!chart || !root || !root.clientWidth) return;
+        var narrow = root.clientWidth < NARROW_PX;
         var hidden = hiddenSeries();
         chart.data.datasets.forEach(function (dataset) {
             var label = dataset && dataset.label;
             if (!label || label in hidden) return;
-            if (MOBILE_HIDDEN.some(function (pattern) { return pattern.test(label); })) hidden[label] = true;
+            if (DEFAULT_HIDDEN.some(function (pattern) { return pattern.test(label); }) ||
+                (narrow && MOBILE_HIDDEN.some(function (pattern) { return pattern.test(label); }))) hidden[label] = true;
         });
     }
     function restoreHidden() {

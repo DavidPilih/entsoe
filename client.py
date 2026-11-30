@@ -181,6 +181,68 @@ def balance_data_points(balance):
     }} for item in balance]
 
 
+# Plan "dan prej": ob prvem izračunu za jutri (next_day, po 13:00) se jutrišnji plan enkrat zapiše še v te ključe.
+# Urni izračuni jih ne prepisujejo (forecast_* se prepisujejo vsako uro). Vklop: devices.json "plan_day_ahead": true.
+PLAN_DA_KEYS = {
+    "battery_kw": "plan_da_battery[kW]",
+    "grid_kw": "plan_da_grid[kW]",
+    "solar_kw": "plan_da_solar[kW]",
+    "consumption_kw": "plan_da_consumption[kW]",
+}
+PLAN_DA_SOC_KEY = "plan_da_soc[%]"
+
+
+def day_ahead_points(energy_balance, day_start, day_end):
+    """Telemetrija plan_da_* za intervale v [day_start, day_end); None, če plan ne pokrije celega dne
+    (npr. cene za jutri še niso znane) – potem poskusi naslednji urni izračun.
+    SOC ima kot forecasted_soc[%] ts = konec intervala."""
+    start_ms, end_ms = to_ms(day_start), to_ms(day_end)
+    items = [item for item in energy_balance if start_ms <= to_ms(item["time"]) < end_ms]
+    if len({to_ms(item["time"]) for item in items}) < (end_ms - start_ms) // (15 * 60 * 1000):
+        return None
+    points = []
+    for item in items:
+        ts = to_ms(item["time"])
+        points.append({"ts": ts, "values": {key: float(item[field]) for field, key in PLAN_DA_KEYS.items()}})
+        points.append({"ts": ts + 15 * 60 * 1000, "values": {PLAN_DA_SOC_KEY: float(item["soc"]) * 100}})
+    return points
+
+
+def day_ahead_written(device_id, day_start):
+    """Ali je plan_da za ta dan že zapisan (zadnja točka plan_da_battery je na ali po začetku dne)."""
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT l.ts FROM ts_kv_latest l JOIN key_dictionary kd ON kd.key_id = l.key "
+                "WHERE l.entity_id = %s AND kd.key = %s",
+                (device_id, PLAN_DA_KEYS["battery_kw"]),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return row is not None and int(row[0]) >= to_ms(day_start)
+
+
+def day_ahead_telemetry(device_id, energy_balance, day, req):
+    """plan_da_* za jutri, če je vklopljeno, izračun vsebuje cel jutrišnji dan in še ni bil zapisan; sicer []."""
+    if not req["next_day"] or not device_settings(req["unique_id"]).get("plan_day_ahead"):
+        return []
+    tomorrow = day + pd.DateOffset(days=1)
+    points = day_ahead_points(energy_balance, tomorrow, tomorrow + pd.DateOffset(days=1))
+    if points is None:
+        print(f"Plan dan prej [{req['unique_id']}]: izračun še ne pokrije celega {tomorrow.date()} – poskusim ob naslednjem.")
+        return []
+    try:
+        if day_ahead_written(device_id, tomorrow):
+            return []
+    except Exception as exc:  # brez baze raje ne zapišemo (da ne prepišemo že zapisanega plana)
+        print(f"NAPAKA plan dan prej [{req['unique_id']}]: preverjanje ni uspelo ({exc}); preskočeno.")
+        return []
+    print(f"Plan dan prej [{req['unique_id']}]: zapisujem plan za {tomorrow.date()} ({len(points) // 2} intervalov).")
+    return points
+
+
 def format_schedule_point(timestamp, item):
     """power_setpoint[kW] je moč na števcu omrežje–objekt (prepare_data.grid_setpoint)."""
     return {
@@ -352,6 +414,7 @@ def process_request(payload, *, dry_run=False, manual_end=None):
         progress("Predajam urnik SQL zapisovalniku ...")
         save_result(device_id, auto_data)
         progress("SQL korak končan.")
+        telemetry = telemetry + day_ahead_telemetry(device_id, energy_balance, day, req)
         if telemetry:
             progress(f"Pošiljam {len(telemetry)} telemetrijskih točk v ThingsBoard ...")
             send_tb_device(telemetry, device_id)

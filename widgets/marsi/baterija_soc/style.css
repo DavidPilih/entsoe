@@ -1,0 +1,16 @@
+/* Napolnjenost baterije čez dan – stolpci kot "Battery level" na telefonu, barve dashboarda */
+.bsoc {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 4px;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  color: #2b3440;
+}
+.bsoc-title { font-size: 13px; color: #5f6b7a; }
+.bsoc-chart { flex: 1 1 auto; min-height: 0; width: 100%; display: block; }
+.bsoc-chart text { font-size: 11px; fill: #6A7075; }
+.bsoc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #5f6b7a; }
+.bsoc-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }

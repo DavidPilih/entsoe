@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Režimi (Marsi) – test</title></head>
+<body style="margin:0;background:#F4F6F9;font-family:Roboto,Arial"><div id="w" style="width:1200px"></div><pre id="out"></pre>
+<script>
+// lokalni test: python -m http.server 8769 (koren repozitorija) -> /tools/marsi_dash/rezimi_test.html
+Promise.all([fetch('/tools/marsi_dash/backup/wt_rezimi_2_copy_v3.json').then(r => r.json()),
+             fetch('/widgets/marsi/rezimi/controller.js', { cache: 'reload' }).then(r => r.text())]).then(function (res) {
+  var d = res[0].descriptor;
+  var st = document.createElement('style'); st.textContent = d.templateCss; document.head.appendChild(st);
+  var box = document.getElementById('w'); box.innerHTML = d.templateHtml;
+  var attr = { schema_version: 2, stalno: {}, zacasno: [] };
+  var self = { ctx: { $container: [box], datasources: [{ entityId: 'x', entityType: 'DEVICE' }],
+    data: [{ dataKey: { name: 'device_energy_protocol' }, data: [[1, JSON.stringify(attr)]] }],
+    http: { post: function (url, body) { document.getElementById('out').textContent = JSON.stringify(body); return { subscribe: function (ok) { ok(); } }; } } } };
+  new Function('self', res[1])(self); self.onInit(); window.w = self;
+});
+</script></body></html>

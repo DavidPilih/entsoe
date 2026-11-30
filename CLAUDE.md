@@ -96,6 +96,12 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   (polnjenje/praznjenje/mirovanje, `auto`), moč = energija bloka (omejena s SOC) / čas do konca bloka, neto
   = povprečje `P_prag_kW + P_HEE_kW` 10 min; setpoint na `no_params/res/Deplast`. `control.dry_run` = samo izpis.
   `override` kot pri Marsigroup. Testi: `test_deplast.py`.
+- Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem
+  izračunu z `next_day`, ki pokrije cel jutrišnji dan, enkrat zapiše `plan_da_battery/grid/solar/consumption[kW]` in
+  `plan_da_soc[%]` (ts = ciljni čas, SOC = konec intervala); urni izračuni jih ne prepisujejo (preverba v `ts_kv_latest`).
+- Widget `primerjava_deplast` (`widgets/deplast/primerjava/`, zavihek "Primerjava" na dashboardu DEPLAST): plan (črtkano),
+  plan dan prej, dejansko; 15-min povprečja v widgetu, tabela po dnevih. Deploy `tools/deplast_dash/deploy.py`,
+  lokalni test `tools/deplast_dash/primerjava_test.html`. DEPLAST uporablja tudi *_marsi tipe – teh ne spreminjaj za Deplast.
 - `alarm.py` opazuje vse naprave z "alarm" v devices.json (Marsigroup → predpona "Marsi"); meja null alarm izklopi;
   `export_limit_kw` = alarm za oddajo nad mejo.
 

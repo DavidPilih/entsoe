@@ -32,7 +32,7 @@ self.onInit = function () {
     if (window.ResizeObserver) { S.ro = new ResizeObserver(function () { render(); }); S.ro.observe($root.querySelector('.cpw-chart')); }
     S.timer = setInterval(function () { if (sameDay(S.day, new Date())) render(); }, 60000);
 
-    $root.querySelector('.cpw-title').textContent = 'Cene elektrike – fiksna tarifa';
+    $root.querySelector('.cpw-title').textContent = 'Cene elektrike';
     load();
 };
 

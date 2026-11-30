@@ -1,0 +1,46 @@
+/* Kartica Baterija – enak videz kot kartica "Baterija" v widgetu kartic na dashboardu Intersocks - obracun */
+.bat-card {
+  height: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #e3e8ef;
+  border-left: 4px solid #2F5D8A;
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.bat-title { font-size: 13px; color: #5f6b7a; }
+
+.bat-value {
+  font-size: 26px;
+  font-weight: 600;
+  color: #2b3440;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.bat-sub {
+  font-size: 13px;
+  color: #5f6b7a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bat-sub.warn { color: #c62828; }
+
+.soc-bar {
+  margin-top: 4px;
+  height: 6px;
+  background: #e3e8ef;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.soc-fill { height: 100%; width: 0; background: #2e7d32; }

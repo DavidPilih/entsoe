@@ -1,13 +1,13 @@
 // Energy mode (Marsigroup) – kopija energy_mode_copy, ZAKLENJENA na LOCKED_MODE.
 // Gumbi so onemogočeni in nič ne zapišejo v TB (zaenkrat Marsiju nič ne pošiljamo).
 // Za odklep: LOCKED_MODE = null (potem dela kot original: klik zapiše SHARED atribut).
-var LOCKED_MODE = 'manual';
+var LOCKED_MODE = 'auto';
 var MODES = [
-    { value: 'off', label: 'OFF', hint: 'Izklopljeno', color: '#5f6b7a', bg: '#eef1f4',
+    { value: 'off', label: 'IZKLOP', hint: 'Izklopljeno', color: '#5f6b7a', bg: '#eef1f4',
       icon: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>' },
-    { value: 'auto', label: 'AUTO', hint: 'Samodejni urnik', color: '#1565c0', bg: '#e3f0fd',
+    { value: 'auto', label: 'AVTO', hint: 'Samodejni urnik', color: '#1565c0', bg: '#e3f0fd',
       icon: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>' },
-    { value: 'manual', label: 'MANUAL', hint: 'Ročni urnik', color: '#e65100', bg: '#fff1e3',
+    { value: 'manual', label: 'ROČNO', hint: 'Ročni urnik', color: '#e65100', bg: '#fff1e3',
       icon: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' }
 ];
 var S = { current: null, pending: null, key: 'schedule_mode', targets: [], msgTimer: null };
@@ -104,7 +104,7 @@ function render() {
     });
     var st = $r.querySelector('.emw-state');
     if (!st.classList.contains('msg')) {
-        st.textContent = LOCKED_MODE ? labelOf(LOCKED_MODE) === 'MANUAL' ? 'Ročni urnik (zaklenjeno)' : labelOf(LOCKED_MODE) + ' (zaklenjeno)'
+        st.textContent = LOCKED_MODE ? MODES.filter(function (m) { return m.value === LOCKED_MODE; })[0].hint + ' (zaklenjeno)'
             : !S.targets.length ? 'Ni naprave v Datasources'
             : known ? MODES.filter(function (m) { return m.value === shown; })[0].hint
             : (S.current ? 'Neznana vrednost: ' + S.current : 'Način ni nastavljen');

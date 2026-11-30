@@ -12,11 +12,11 @@ import consumption
 # razen če je v SOURCE_DEVICE druga.
 DEVICES = {
     "Marsigroup": {"grid_power": "P_prag_kW", "battery_power": "P_HEE_kW", "solar_power": "P_SE_kW"},
-    "Deplast": {"grid_power": "podatki-d-P_prag_kW", "battery_power": "podatki-d-P_HEE_kW"},  # ključi v TB imajo predpono
+    "Deplast": {"grid_power": "P_prag_kW", "battery_power": "P_HEE_kW"},
 }
-# ZAČASNO: Deplast zgodovina iz surove MQTT naprave, napoved pa na Weintek-Deplast (devices.json db_name).
-# Ko ima Weintek-Deplast dovolj zgodovine, to vrstico izbriši (in ključe v DEVICES uskladi z Weintek-Deplast).
-SOURCE_DEVICE = {"Deplast": "controllers/IQFleks/Weintek/14/Deplast"}
+# Neobvezno: druga naprava za zgodovino. Deplast bere z Weintek-Deplast (devices.json db_name, meritve od 11. 11. 2026);
+# prejšnje surove naprave .../14/Deplast ni več v bazi.
+SOURCE_DEVICE = {}
 
 
 # Naprave brez meritve sonca: sonce v zgodovini ocenimo iz obsevanja.
