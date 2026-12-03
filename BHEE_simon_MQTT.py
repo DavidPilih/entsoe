@@ -285,9 +285,13 @@ def flat_profile(settings, fixed, now, end, kind, log=print):
         past_mean = sum(past_values) / len(past_values) if past_values else None
     except ValueError as exc:
         log(f"Flat: ni napovedi za zadnjih {window} min ({exc}); k = 1.")
-    if past_mean and load_key in measured:
+    # k_max: null = brez zgornje meje (brez ključa velja 1.3). Zaščita: pri zelo majhni napovedi
+    # (pod k_min_forecast_kw, npr. ponoči ali vikend) razmerje ni zanesljivo → k = 1.
+    if past_mean and past_mean >= float(rt.get("k_min_forecast_kw", 20)) and load_key in measured:
         k_raw = measured[load_key] / past_mean
-        k = min(float(rt.get("k_max", 1.3)), max(float(rt.get("k_min", 0.8)), k_raw))
+        k = max(float(rt.get("k_min", 0.8)), k_raw)
+        if rt.get("k_max", 1.3) is not None:
+            k = min(float(rt.get("k_max", 1.3)), k)
 
     # Sonce.
     solar_now = read_averages([solar_key], int(rt.get("avg_minutes", 30))).get(solar_key, 0.)

@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 
 COPY run_marsi.py no_mqtt_server.py BHEE_simon_MQTT.py client.py prepare_data.py algo.py algo_marsi.py \
      flat_grid.py graph.py api_client.py config.py thingsboard_send_data.py solar_calibration.py \
-     consumption.py consumption2.py consumption_fallback.py ./
+     consumption.py consumption2.py consumption_fallback.py soc_plan_alarm.py ./
 # devices.json se bere ob vsakem klicu: v docker-compose je priklopljen kot datoteka, da sprememba ne
 # potrebuje novega image. Kopija tu je samo rezerva, če ga ne priklopiš.
 COPY devices.json ./

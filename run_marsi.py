@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-PROGRAMS = ["no_mqtt_server.py", "BHEE_simon_MQTT.py", "chatbot/mqtt-ai.py"]
+PROGRAMS = ["no_mqtt_server.py", "BHEE_simon_MQTT.py", "chatbot/mqtt-ai.py", "soc_plan_alarm.py"]
 RESTART_DELAY_SECONDS = 30
 
 stopping = threading.Event()

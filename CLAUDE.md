@@ -102,6 +102,10 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - Widget `primerjava_deplast` (`widgets/deplast/primerjava/`, zavihek "Primerjava" na dashboardu DEPLAST): plan (črtkano),
   plan dan prej, dejansko; 15-min povprečja v widgetu, tabela po dnevih. Deploy `tools/deplast_dash/deploy.py`,
   lokalni test `tools/deplast_dash/primerjava_test.html`. DEPLAST uporablja tudi *_marsi tipe – teh ne spreminjaj za Deplast.
+- `soc_plan_alarm.py` (v `run_marsi.py`): ob prvem zagonu dneva zapiše `cache/soc_plan/plan_YYYY-MM-DD.json` (planirani SOC
+  iz `forecasted_soc[%]` za cel dan, Deplast + Marsigroup) in pošlje e-pošto (Gmail SMTP, `.env`: GMAIL_USER,
+  GMAIL_APP_PASSWORD, ALERT_EMAIL_TO), ko dejanski SOC odstopa > 10 odstotnih točk. Marsigroup flat: `k_max` null = brez meje
+  (zaščita `k_min_forecast_kw` 20).
 - `alarm.py` opazuje vse naprave z "alarm" v devices.json (Marsigroup → predpona "Marsi"); meja null alarm izklopi;
   `export_limit_kw` = alarm za oddajo nad mejo.
 
@@ -131,7 +135,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   Ne uvajaj ponovnega filtriranja/razvrščanja velikih serij v zankah izrisa.
 
 ## Testi
-- Python: `python -m unittest test_algo test_energy_pipeline test_algo_marsi test_solar_calibration test_marsi_planner test_deplast test_alarm test_bhee_guard`
+- Python: `python -m unittest test_algo test_energy_pipeline test_algo_marsi test_solar_calibration test_marsi_planner test_deplast test_alarm test_bhee_guard test_soc_plan_alarm`
 - Widget: `node "widgets/interactive chart/test_energy_forecast.cjs"`
 
 ## Odprto / TODO
