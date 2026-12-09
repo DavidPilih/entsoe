@@ -201,19 +201,21 @@ function sendMessage() {
     // Neshranjen osnutek iz grafa Upravljanje (dogodek iqfleks:urnik-osnutek) gre zraven kot kontekst,
     // strnjen na ure: [ura, kW na pragu, R = ročno / A = avtomatika].
     let outgoing = text;
-    const draft = window.iqfleksUrnikOsnutek;
+    const draft = window.iqfleksUrnikOsnutek || window.iqfleksUrnikShranjen;
+    const savedDraft = !window.iqfleksUrnikOsnutek && !!window.iqfleksUrnikShranjen;
     if (draft && Array.isArray(draft.vnosi) && draft.vnosi.length) {
         const hours = [];
         draft.vnosi.forEach(function (v) {
             const d = new Date(v.ts);
             if (d.getMinutes() !== 0) return;
-            hours.push(('0' + d.getHours()).slice(-2) + ':00 ' + v.kw + (v.rocno ? ' R' : ' A'));
+            hours.push(('0' + d.getHours()).slice(-2) + ':00 ' + v.kw + (v.rocno ? ' R' : ' A')
+                + (!savedDraft && v.shranjeno === false ? ' N' : ''));
         });
         // po uspešnem Shrani (dogodek iqfleks:urnik-shranjen) je urnik v grafu shranjen
-        outgoing += '\n\n[' + (draft.shranjeno ? 'SHRANJEN URNIK V GRAFU (vse ure so shranjene)' : 'NESHRANJEN OSNUTEK URNIKA V GRAFU')
+        outgoing += '\n\n[' + (savedDraft ? 'SHRANJEN URNIK V GRAFU (vse ure so shranjene)' : 'NESHRANJEN OSNUTEK URNIKA V GRAFU')
             + ', naprava ' + (draft.naprava || device.entityName)
             + ', dan ' + (draft.datum || '?') + ', enota ' + (draft.enota || 'kW na pragu (0–186)')
-            + ', R = narisal uporabnik, A = avtomatika]\n' + hours.join('; ');
+            + ', R = narisal uporabnik, A = avtomatika' + (savedDraft ? '' : ', N = še ni shranjeno') + ']\n' + hours.join('; ');
     }
 
     self.ctx.http.post(
@@ -316,11 +318,12 @@ function onDraft(event) {
 // Urnik označimo kot shranjen, da ga AI ne komentira kot "neshranjenega". Naslednji
 // 'iqfleks:urnik-osnutek' (nova sprememba) oznako spet odstrani, razen če ima shranjeno: true.
 function onSaved(event) {
-    const det = (event.detail && event.detail.vnosi) ? event.detail : window.iqfleksUrnikOsnutek;
+    const det = (event.detail && event.detail.vnosi) ? event.detail : (window.iqfleksUrnikShranjen || window.iqfleksUrnikOsnutek);
     if (det) {
         det.shranjeno = true;
-        window.iqfleksUrnikOsnutek = det;
+        window.iqfleksUrnikShranjen = det;
     }
+    window.iqfleksUrnikOsnutek = null;
 }
 window.addEventListener('iqfleks:urnik-osnutek', onDraft);
 window.addEventListener('iqfleks:urnik-shranjen', onSaved);
