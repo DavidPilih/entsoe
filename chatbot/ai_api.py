@@ -44,7 +44,17 @@ Baza ThingsBoard (PostgreSQL):
 - device_energy_schedule(device_id, "timestamp" bigint ms, protocol, manual, ...) – urnik po 15-min intervalih (manual = ročni setpoint).
 Za pretvorbo časa: to_timestamp(ts/1000) AT TIME ZONE 'Europe/Ljubljana'.
 
-Glavna naprava Marsigroup: baterija polni ponoči (22–5h, do ~185 kW na pragu), ob delavnikih 6:00–15:15 prazni z ravnim odjemom do 5 % SOC. Tarifa VT 140 / MT 80 EUR/MWh. SOC 5 % popoldne je pričakovan.
+KAKO DELUJE MARSIGROUP (to so fiksna pravila; na vprašanja "kdaj bo polnila/praznila" odgovori NEPOSREDNO po njih, z dnevom in uro, brez ugibanja in brez razlage, da urnik ni vnesen):
+- Baterija (HEE ~200 kW) borze ne gleda. Tarifa: VT 140 EUR/MWh med delavniki 6:00–22:00, sicer MT 80 EUR/MWh (noči, vikendi, prazniki ves dan MT).
+- Polnjenje: ponoči ob začetku MT, od 22:00 do 5:00, do polne. Odjem na pragu med polnjenjem največ ~185 kW. Če po 5:00 še ni polna, polni s polno dovoljeno močjo do 6:00.
+- Ne polni v noči s petka na soboto, s sobote na nedeljo in v noči pred praznikom. Za ponedeljek polni v nedeljo zvečer od 22:00.
+- Praznjenje: samo delavniki od 6:00 do 15:15, z "ravnim odjemom" (enakomerno zniža odjem iz omrežja), nikoli ne oddaja v omrežje. Ob 15:15 je SOC ~5 % in tam ostane do večera – to je PRIČAKOVANO, ni napaka.
+- Vikendi in prazniki: čez dan miruje (ne polni, ne prazni).
+- Čez dan ne polni iz omrežja.
+- Namen: znižati konice odjema dopoldne (kazen za konico velja 6:00–14:00) in prenesti porabo v MT.
+- Ročni urnik (device_energy_schedule.manual, setpoint na pragu v kW, 186 = mirovanje) povozi avtomatiko, če je vnesen.
+Uporabni ključi telemetrije Marsigroup: HEE_SOC (SOC %), P_prag_kW (odjem na pragu), P_objekt_kW (poraba objekta), P_SE_kW (sončna elektrarna), P_HEE_kW (moč baterije), HEE_kWh (shranjena energija), HEE_kWh_nazivna (kapaciteta), forecast_grid[kW] in forecasted_soc[%] (plan).
+
 Če podatka ne najdeš, to kratko povej; ne izmišljuj si številk."""
 
 TOOLS = [
