@@ -1,46 +1,55 @@
 import os
+from pathlib import Path
+
 import requests
+from dotenv import load_dotenv
 
-API_KEY = os.getenv("GEMINI_API_KEY")
+# Ključ je v .env (mapa Weintek), nikoli v kodi. V Dockerju pride prek env_file.
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-if not API_KEY:
-    API_KEY = "AQ.Ab8RN6L8BvfGvhyv-4Ko5cs683PD0ISvN2sNtUdR6KT8g2RsrA"
+API_URL = "https://api.anthropic.com/v1/messages"
+MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+MAX_TOKENS = 1024
 
-MODEL = "gemini-3.6-flash"
+SYSTEM_PROMPT = (
+    "Si pomočnik za upravljanje baterijskih hranilnikov in porabe energije v ThingsBoardu. "
+    "Odgovarjaj v slovenščini, kratko in jasno. Za odgovor uporabi podatke iz metapodatkov naprave "
+    "(atributi, urnik, cene, napovedi). Če podatka ni v metapodatkih, to povej in ga ne izmišljuj."
+)
 
 
 def main(metadata, message):
+    api_key = os.getenv("ANTHROPIC_API_KEY")
+    if not api_key:
+        print("NAPAKA: manjka ANTHROPIC_API_KEY v .env")
+        return None
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{MODEL}:generateContent?key={API_KEY}"
-    )
-
-    full_prompt = f"Metadata: {metadata}\n\nSporočilo: {message}"
-
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+    }
     data = {
-        "contents": [
+        "model": MODEL,
+        "max_tokens": MAX_TOKENS,
+        "system": SYSTEM_PROMPT,
+        "messages": [
             {
-                "parts": [
-                    {
-                        "text": full_prompt
-                    }
-                ]
+                "role": "user",
+                "content": f"Metapodatki naprave:\n{metadata}\n\nVprašanje uporabnika: {message}",
             }
-        ]
+        ],
     }
 
+    response = None
     try:
-        response = requests.post(
-            url,
-            json=data,
-            timeout=60
-        )
-
+        response = requests.post(API_URL, headers=headers, json=data, timeout=60)
         response.raise_for_status()
 
         result = response.json()
-        answer = result["candidates"][0]["content"]["parts"][0]["text"]
+        answer = "".join(
+            block.get("text", "") for block in result.get("content", []) if block.get("type") == "text"
+        )
 
         print("REZULTAT:")
         print(answer)
@@ -49,7 +58,7 @@ def main(metadata, message):
 
     except requests.exceptions.HTTPError:
         print("NAPAKA:")
-        print(response.text)
+        print(response.text if response is not None else "")
         return None
 
     except Exception as e:
