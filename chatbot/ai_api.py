@@ -54,11 +54,15 @@ KAKO DELUJE MARSIGROUP (to so fiksna pravila; na vprašanja "kdaj bo polnila/pra
 - Namen: znižati konice odjema dopoldne (kazen za konico velja 6:00–14:00) in prenesti porabo v MT.
 - Ročni urnik (device_energy_schedule.manual, setpoint na pragu v kW, 186 = mirovanje) povozi avtomatiko, če je vnesen.
 
-ROČNI URNIK PREK KLEPETA (orodje rocni_urnik):
-- Ko uporabnik pove, da bo v nekem času dodatna poraba (npr. "jutri od 8 do 16 vklopim novo napravo 50 kW"), mu prilagodi ročni urnik za te ure.
-- Postopek: s sql preberi plan forecast_grid[kW] (odjem na pragu po 15 min, ts_kv, naprava Marsigroup) za tiste intervale; nova vrednost = forecast_grid + dodatna moč, zaokroži na celo število in omeji na 0–185. Tako baterija dela po planu, dodatno porabo pa pokrije omrežje. Če plana za tisti dan še ni (za jutri je po 12. uri), uporabi enotno vrednost iz povprečja plana zadnjega primerljivega dne in to povej.
-- Za vrnitev na avtomatiko pošlji kw = null.
-- Po zapisu v enem stavku potrdi, za kateri čas in katere vrednosti (npr. "Ročni urnik jutri 8:00–16:00: 95–120 kW na pragu.").
+ROČNI URNIK PREK KLEPETA (orodje predlagaj_urnik):
+- Ti urnika NIKOLI ne shraniš. S predlagaj_urnik pripraviš predlog, ki se nariše v grafu Upravljanje; uporabnik ga pregleda, popravi in shrani sam z gumbom Shrani.
+- predlagaj_urnik pokliči SAMO, ko uporabnik izrecno prosi, da urnik spremeniš, popraviš, prilagodiš ali predlagaš (npr. "popravi urnik", "prilagodi urnik za to", "nariši mi predlog"). Pri vseh drugih vprašanjih (tudi ko omeni dodatno porabo ali komentira osnutek) samo odgovori in grafa ne spreminjaj; lahko v enem stavku ponudiš, da urnik prilagodiš, če želi.
+- Enota je moč iz omrežja NA PRAGU v kW (0–186, 186 = baterija miruje), NE moč baterije. Avtomatika v grafu je urno povprečje forecast_grid[kW].
+- Ko te uporabnik prosi, da urnik prilagodiš dodatni porabi (npr. "jutri od 8 do 16 vklopim novo napravo 50 kW, prilagodi urnik"): s sql preberi forecast_grid[kW] (po potrebi forecast_battery[kW], forecasted_soc[%]) za tiste ure in predlagaj forecast_grid + dodatna moč, zaokroženo, omejeno na 0–185. Tako baterija dela po planu, dodatno porabo pokrije omrežje. Če plana še ni (za jutri je po 12. uri), uporabi plan zadnjega primerljivega dne in to povej.
+- Če sporočilo vsebuje [NESHRANJEN OSNUTEK URNIKA V GRAFU], je to trenutni (neshranjen) urnik v grafu po urah: kW na pragu, R = narisal uporabnik, A = avtomatika. Komentiraj ga, ko te vpraša; popravek s predlagaj_urnik pripravi samo, če ga izrecno zahteva.
+- Če sporočilo vsebuje [SHRANJEN URNIK V GRAFU (vse ure so shranjene)], je uporabnik urnik že shranil: ne govori, da je kaj neshranjeno, in ga ne pozivaj, naj pritisne Shrani.
+- Po predlogu v enem stavku povej, kaj predlagaš, in da ga mora preveriti in shraniti v grafu.
+
 Uporabni ključi telemetrije Marsigroup: HEE_SOC (SOC %), P_prag_kW (odjem na pragu), P_objekt_kW (poraba objekta), P_SE_kW (sončna elektrarna), P_HEE_kW (moč baterije), HEE_kWh (shranjena energija), HEE_kWh_nazivna (kapaciteta), forecast_grid[kW] in forecasted_soc[%] (plan).
 
 Če podatka ne najdeš, to kratko povej; ne izmišljuj si številk."""
@@ -89,23 +93,19 @@ TOOLS = [
         },
     },
     {
-        "name": "rocni_urnik",
+        "name": "predlagaj_urnik",
         "description": (
-            "Zapiše ročni urnik (device_energy_schedule.manual) za 15-min intervale od 'od' do 'do' "
-            "(enako kot widget Ročni urnik). Za Marsigroup je vrednost želen odjem iz omrežja na pragu v kW "
-            "(celo število 0–186; 186 = baterija miruje). null = vrni intervale na avtomatiko. "
-            "Za različne vrednosti v različnih urah pokliči večkrat ali uporabi 'vnosi'."
+            "Pripravi PREDLOG ročnega urnika, ki se nariše v grafu Upravljanje kot neshranjene ure. Ne shrani ničesar: "
+            "shrani uporabnik v grafu (gumb Shrani). Vrednost je želena moč iz omrežja NA PRAGU v kW, celo število 0–186 "
+            "(186 = baterija miruje); null = ura ostane na avtomatiki. Zadnji klic za isto obdobje velja."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "naprava": {"type": "string", "description": "Ime naprave; privzeto trenutna naprava."},
-                "od": {"type": "string", "description": "Začetek, ISO lokalni čas, npr. 2026-12-10T08:00."},
-                "do": {"type": "string", "description": "Konec (izključno), ISO lokalni čas."},
-                "kw": {"type": ["integer", "null"], "description": "Vrednost za vse intervale od-do."},
                 "vnosi": {
                     "type": "array",
-                    "description": "Namesto od/do/kw: seznam {od, do, kw} za več obdobij naenkrat.",
+                    "description": "Seznam obdobij {od, do, kw}; od/do ISO lokalni čas, do izključno, poravnano na 15 min.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -115,7 +115,9 @@ TOOLS = [
                         "required": ["od", "do", "kw"],
                     },
                 },
+                "opis": {"type": "string", "description": "Kratek opis predloga (1 stavek)."},
             },
+            "required": ["vnosi"],
         },
     },
 ]
@@ -207,62 +209,48 @@ def tool_sql(args):
 
 
 SLOT_MS = 15 * 60 * 1000
-MANUAL_TOPIC = "controllers/IQFleks/Entsoe/david/tb/api/schedule_manual/{device}/req"
+PROPOSAL_MARK = "[[PREDLOG]]"
+MANUAL_MIN_KW, MANUAL_MAX_KW = 0, 186
 
 
-def tool_rocni_urnik(args, device_name):
-    """Pošlje ročni urnik na isti MQTT topic kot widget; mqtt-ai.py ga shrani v device_energy_schedule.manual
-    in sproži ponoven izračun/pošiljanje (publish_manual_schedule)."""
-    import paho.mqtt.client as mqtt
-
+def tool_predlagaj_urnik(args, device_name, proposal):
+    """Preveri predlog in ga doda v `proposal` (slovar, ki ga main pripne odgovoru za widget)."""
     device = args.get("naprava") or device_name
-    if not device:
-        return {"napaka": "Naprava ni znana."}
-    periods = args.get("vnosi") or [{"od": args.get("od"), "do": args.get("do"), "kw": args.get("kw")}]
-    entries = []
-    for period in periods:
+    periods = []
+    for period in args.get("vnosi") or []:
         if not period.get("od") or not period.get("do"):
             return {"napaka": "Manjka od/do."}
         start = _to_ms(period["od"], None)
         end = _to_ms(period["do"], None)
         start -= start % SLOT_MS
+        if end % SLOT_MS:
+            end += SLOT_MS - end % SLOT_MS
         if end <= start:
             return {"napaka": f"Konec mora biti za začetkom ({period})."}
         value = period.get("kw")
         if value is not None:
             value = int(round(float(value)))
-            if not 0 <= value <= 186:
-                return {"napaka": f"Vrednost {value} ni v območju 0–186 kW."}
-        entries += [[ts, value] for ts in range(start, end, SLOT_MS)]
-    if not entries:
-        return {"napaka": "Ni intervalov."}
-
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ai-manual-{os.getpid()}-{entries[0][0]}")
-    client.username_pw_set(os.getenv("USER_MQTT", "iqfleks_mqtt"), os.getenv("PASSWORD_MQTT", "iqfleks_pass"))
-    client.connect(os.getenv("MQTT_HOST", "10.188.20.3"), int(os.getenv("MQTT_PORT", "1884")), keepalive=30)
-    client.loop_start()
-    try:
-        info = client.publish(MANUAL_TOPIC.format(device=device),
-                              json.dumps({"message": entries, "sender": "schedule_manual", "deviceName": device}),
-                              qos=1)
-        info.wait_for_publish(timeout=10)
-    finally:
-        client.loop_stop()
-        client.disconnect()
-    first = datetime.fromtimestamp(entries[0][0] / 1000, TZ).strftime("%d. %m. %H:%M")
-    last = datetime.fromtimestamp((entries[-1][0] + SLOT_MS) / 1000, TZ).strftime("%d. %m. %H:%M")
-    return {"ok": True, "naprava": device, "intervalov": len(entries), "od": first, "do": last,
-            "opomba": "Poslano v obdelavo; mqtt-ai.py shrani v device_energy_schedule.manual in ponovno pošlje urnik."}
+            if not MANUAL_MIN_KW <= value <= MANUAL_MAX_KW:
+                return {"napaka": f"{value} kW ni v območju {MANUAL_MIN_KW}–{MANUAL_MAX_KW} kW na pragu."}
+        periods.append({"od": start, "do": end, "kw": value})
+    if not periods:
+        return {"napaka": "Ni obdobij."}
+    proposal["naprava"] = device
+    proposal.setdefault("vnosi", []).extend(periods)
+    if args.get("opis"):
+        proposal["opis"] = args["opis"]
+    return {"ok": True, "obdobij": len(periods),
+            "opomba": "Predlog bo narisan v grafu kot neshranjen; uporabnik ga pregleda in shrani sam."}
 
 
-def _call_tool(name, args, device_name):
+def _call_tool(name, args, device_name, proposal):
     try:
         if name == "telemetrija":
             result = tool_telemetrija(args, device_name)
         elif name == "sql":
             result = tool_sql(args)
-        elif name == "rocni_urnik":
-            result = tool_rocni_urnik(args, device_name)
+        elif name == "predlagaj_urnik":
+            result = tool_predlagaj_urnik(args, device_name, proposal)
         else:
             result = {"napaka": f"Neznano orodje {name}"}
     except Exception as e:
@@ -310,6 +298,7 @@ def main(metadata, message):
         "content": f"Metapodatki naprave:\n{metadata}\n\nVprašanje uporabnika: {message}",
     }]
 
+    proposal = {}
     try:
         for _ in range(MAX_TOOL_ROUNDS):
             result = _post(api_key, {
@@ -319,12 +308,14 @@ def main(metadata, message):
             content = result.get("content", [])
             if result.get("stop_reason") != "tool_use":
                 answer = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
+                if proposal.get("vnosi"):
+                    answer += "\n" + PROPOSAL_MARK + json.dumps(proposal, ensure_ascii=False)
                 print("REZULTAT:")
                 print(answer)
                 return answer
             messages.append({"role": "assistant", "content": content})
             messages.append({"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": b["id"], "content": _call_tool(b["name"], b.get("input", {}), device_name)}
+                {"type": "tool_result", "tool_use_id": b["id"], "content": _call_tool(b["name"], b.get("input", {}), device_name, proposal)}
                 for b in content if b.get("type") == "tool_use"
             ]})
         return "Žal mi ni uspelo pridobiti odgovora (preveč korakov)."
