@@ -259,7 +259,10 @@ def parse_request(payload):
     if missing:
         raise ValueError(f"Manjkajoči podatki: {', '.join(missing)}.")
     now = pd.Timestamp.now(tz="UTC").ceil("15min").tz_convert("Europe/Ljubljana")
-    check_next_day = now.hour>12
+    # Jutrišnji dan od 13h (borzne cene); fiksne tarife (fixed_marsi) ga ne rabijo, zato prej:
+    # devices.json fixed_marsi "next_day_from_hour" (npr. 6).
+    fixed = device_settings(payload["unique_id"]).get("fixed_marsi") or {}
+    check_next_day = now.hour >= int(fixed.get("next_day_from_hour", 13))
     req = {
         "minimum_profit": 0.8,
         "latitude": 46.0569,
