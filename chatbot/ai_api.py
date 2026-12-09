@@ -14,7 +14,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 API_URL = "https://api.anthropic.com/v1/messages"
 MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 MAX_TOKENS = 1024
-MAX_TOOL_ROUNDS = 8
+MAX_TOOL_ROUNDS = 10
 MAX_ROWS = 300
 TZ = ZoneInfo("Europe/Ljubljana")
 
@@ -53,6 +53,12 @@ KAKO DELUJE MARSIGROUP (to so fiksna pravila; na vprašanja "kdaj bo polnila/pra
 - Čez dan ne polni iz omrežja.
 - Namen: znižati konice odjema dopoldne (kazen za konico velja 6:00–14:00) in prenesti porabo v MT.
 - Ročni urnik (device_energy_schedule.manual, setpoint na pragu v kW, 186 = mirovanje) povozi avtomatiko, če je vnesen.
+
+ROČNI URNIK PREK KLEPETA (orodje rocni_urnik):
+- Ko uporabnik pove, da bo v nekem času dodatna poraba (npr. "jutri od 8 do 16 vklopim novo napravo 50 kW"), mu prilagodi ročni urnik za te ure.
+- Postopek: s sql preberi plan forecast_grid[kW] (odjem na pragu po 15 min, ts_kv, naprava Marsigroup) za tiste intervale; nova vrednost = forecast_grid + dodatna moč, zaokroži na celo število in omeji na 0–185. Tako baterija dela po planu, dodatno porabo pa pokrije omrežje. Če plana za tisti dan še ni (za jutri je po 12. uri), uporabi enotno vrednost iz povprečja plana zadnjega primerljivega dne in to povej.
+- Za vrnitev na avtomatiko pošlji kw = null.
+- Po zapisu v enem stavku potrdi, za kateri čas in katere vrednosti (npr. "Ročni urnik jutri 8:00–16:00: 95–120 kW na pragu.").
 Uporabni ključi telemetrije Marsigroup: HEE_SOC (SOC %), P_prag_kW (odjem na pragu), P_objekt_kW (poraba objekta), P_SE_kW (sončna elektrarna), P_HEE_kW (moč baterije), HEE_kWh (shranjena energija), HEE_kWh_nazivna (kapaciteta), forecast_grid[kW] in forecasted_soc[%] (plan).
 
 Če podatka ne najdeš, to kratko povej; ne izmišljuj si številk."""
@@ -80,6 +86,36 @@ TOOLS = [
             "type": "object",
             "properties": {"poizvedba": {"type": "string"}},
             "required": ["poizvedba"],
+        },
+    },
+    {
+        "name": "rocni_urnik",
+        "description": (
+            "Zapiše ročni urnik (device_energy_schedule.manual) za 15-min intervale od 'od' do 'do' "
+            "(enako kot widget Ročni urnik). Za Marsigroup je vrednost želen odjem iz omrežja na pragu v kW "
+            "(celo število 0–186; 186 = baterija miruje). null = vrni intervale na avtomatiko. "
+            "Za različne vrednosti v različnih urah pokliči večkrat ali uporabi 'vnosi'."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "naprava": {"type": "string", "description": "Ime naprave; privzeto trenutna naprava."},
+                "od": {"type": "string", "description": "Začetek, ISO lokalni čas, npr. 2026-12-10T08:00."},
+                "do": {"type": "string", "description": "Konec (izključno), ISO lokalni čas."},
+                "kw": {"type": ["integer", "null"], "description": "Vrednost za vse intervale od-do."},
+                "vnosi": {
+                    "type": "array",
+                    "description": "Namesto od/do/kw: seznam {od, do, kw} za več obdobij naenkrat.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "od": {"type": "string"}, "do": {"type": "string"},
+                            "kw": {"type": ["integer", "null"]},
+                        },
+                        "required": ["od", "do", "kw"],
+                    },
+                },
+            },
         },
     },
 ]
@@ -170,12 +206,63 @@ def tool_sql(args):
     return _run_sql(q)
 
 
+SLOT_MS = 15 * 60 * 1000
+MANUAL_TOPIC = "controllers/IQFleks/Entsoe/david/tb/api/schedule_manual/{device}/req"
+
+
+def tool_rocni_urnik(args, device_name):
+    """Pošlje ročni urnik na isti MQTT topic kot widget; mqtt-ai.py ga shrani v device_energy_schedule.manual
+    in sproži ponoven izračun/pošiljanje (publish_manual_schedule)."""
+    import paho.mqtt.client as mqtt
+
+    device = args.get("naprava") or device_name
+    if not device:
+        return {"napaka": "Naprava ni znana."}
+    periods = args.get("vnosi") or [{"od": args.get("od"), "do": args.get("do"), "kw": args.get("kw")}]
+    entries = []
+    for period in periods:
+        if not period.get("od") or not period.get("do"):
+            return {"napaka": "Manjka od/do."}
+        start = _to_ms(period["od"], None)
+        end = _to_ms(period["do"], None)
+        start -= start % SLOT_MS
+        if end <= start:
+            return {"napaka": f"Konec mora biti za začetkom ({period})."}
+        value = period.get("kw")
+        if value is not None:
+            value = int(round(float(value)))
+            if not 0 <= value <= 186:
+                return {"napaka": f"Vrednost {value} ni v območju 0–186 kW."}
+        entries += [[ts, value] for ts in range(start, end, SLOT_MS)]
+    if not entries:
+        return {"napaka": "Ni intervalov."}
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ai-manual-{os.getpid()}-{entries[0][0]}")
+    client.username_pw_set(os.getenv("USER_MQTT", "iqfleks_mqtt"), os.getenv("PASSWORD_MQTT", "iqfleks_pass"))
+    client.connect(os.getenv("MQTT_HOST", "10.188.20.3"), int(os.getenv("MQTT_PORT", "1884")), keepalive=30)
+    client.loop_start()
+    try:
+        info = client.publish(MANUAL_TOPIC.format(device=device),
+                              json.dumps({"message": entries, "sender": "schedule_manual", "deviceName": device}),
+                              qos=1)
+        info.wait_for_publish(timeout=10)
+    finally:
+        client.loop_stop()
+        client.disconnect()
+    first = datetime.fromtimestamp(entries[0][0] / 1000, TZ).strftime("%d. %m. %H:%M")
+    last = datetime.fromtimestamp((entries[-1][0] + SLOT_MS) / 1000, TZ).strftime("%d. %m. %H:%M")
+    return {"ok": True, "naprava": device, "intervalov": len(entries), "od": first, "do": last,
+            "opomba": "Poslano v obdelavo; mqtt-ai.py shrani v device_energy_schedule.manual in ponovno pošlje urnik."}
+
+
 def _call_tool(name, args, device_name):
     try:
         if name == "telemetrija":
             result = tool_telemetrija(args, device_name)
         elif name == "sql":
             result = tool_sql(args)
+        elif name == "rocni_urnik":
+            result = tool_rocni_urnik(args, device_name)
         else:
             result = {"napaka": f"Neznano orodje {name}"}
     except Exception as e:

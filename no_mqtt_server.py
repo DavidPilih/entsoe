@@ -208,8 +208,35 @@ def get_device_response(payload, writer_thread):
                 "error": type(exc).__name__, "message": str(exc)}
 
 
+MANUAL_TELEMETRY_KEY = "schedule_manual[kW]"
+MANUAL_SLOT_MS = 15 * 60 * 1000
+
+
+def manual_telemetry(device_id, entries):
+    """Ročni urnik še v TB telemetrijo (schedule_manual[kW]), da ga widget vidi v živo.
+    Vrednost = zapiši točko; None (avtomatika) = izbriši točko v tem intervalu."""
+    from thingsboard_send_data import _request, send_tb_device
+    points = [{"ts": ts, "values": {MANUAL_TELEMETRY_KEY: value}} for ts, value in entries if value is not None]
+    if points:
+        send_tb_device(points, device_id)
+    ranges = []  # zaporedni intervali brez vrednosti -> en DELETE
+    for ts in sorted(ts for ts, value in entries if value is None):
+        if ranges and ts == ranges[-1][1]:
+            ranges[-1][1] = ts + MANUAL_SLOT_MS
+        else:
+            ranges.append([ts, ts + MANUAL_SLOT_MS])
+    for start, end in ranges:
+        _request("DELETE", f"/api/plugins/telemetry/DEVICE/{device_id}/timeseries/delete", params={
+            "keys": MANUAL_TELEMETRY_KEY, "deleteAllDataForKeys": "false",
+            "startTs": start, "endTs": end - 1, "rewriteLatestIfDeleted": "true"})
+
+
 def publish_manual_schedule(mqtt_client, device_name, device_id, entries):
     """Oblikuje shranjene ročne intervale in jih pošlje brez izračuna urnika."""
+    try:
+        manual_telemetry(device_id, entries)
+    except Exception as exc:
+        print(f"NAPAKA pri zapisu {MANUAL_TELEMETRY_KEY} v TB: {type(exc).__name__}: {exc}", flush=True)
     try:
         capacity, power, soc = request_client.fetch_device_parameters(device_id, device_name)
         today = pd.Timestamp.now(tz="Europe/Ljubljana").normalize()
