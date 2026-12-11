@@ -13,5 +13,19 @@ services:
       - ./devices.json:/app/devices.json:ro
     stop_grace_period: 30s
 
+  # Deplast realtime setpoint (vsake 2 min na no_params/res/Deplast). Isti image kot marsi, svoj kontejner,
+  # da ima svoj dnevnik (docker logs -f deplast) in se ob padcu sam ponovno zažene.
+  deplast:
+    build:
+      context: .
+      dockerfile: Dockerfile.marsi
+    container_name: deplast
+    command: ["python", "-u", "deplast_service.py"]
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./devices.json:/app/devices.json:ro
+    stop_grace_period: 10s
+
 volumes:
   marsi-cache:
