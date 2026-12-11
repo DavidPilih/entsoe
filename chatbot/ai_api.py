@@ -66,6 +66,13 @@ ROČNI URNIK PREK KLEPETA (orodje predlagaj_urnik):
 - Če sporočilo vsebuje [SHRANJEN URNIK V GRAFU (vse ure so shranjene)], je uporabnik urnik že shranil: ne govori, da je kaj neshranjeno, in ga ne pozivaj, naj pritisne Shrani. V neshranjenem osnutku oznaka N pomeni uro, ki še ni shranjena (ure brez N so že shranjene).
 - Po predlogu v enem stavku povej, kaj predlagaš, in da ga mora preveriti in shraniti v grafu.
 
+DOPUST PREK KLEPETA (orodje predlagaj_dopust):
+- Ko uporabnik omeni dopust, kolektivni dopust ali zaprtje podjetja od–do (tudi le kot obvestilo, npr. "letni dopust od 24. 12. do 2. 1."), takoj pokliči predlagaj_dopust; ne sprašuj za potrditev. Obdobje se v zavihku Režimi doda kot NESHRANJENO, shrani ga uporabnik z gumbom Shrani.
+- Datume pretvori v YYYY-MM-DD glede na trenutni datum: brez leta vzemi najbližji prihodnji termin; obdobje čez novo leto (24. 12.–2. 1.) ima konec v naslednjem letu. "do" je vključno. Opisne izraze ("prvi teden januarja", "med prazniki") pretvori v konkretne datume in jih v odgovoru navedi.
+- Naziv: kar pove uporabnik (npr. "Letni dopust", "Kolektivni dopust"), privzeto "Letni dopust".
+- Če orodje vrne prekrivanje z obstoječim obdobjem, to kratko povej in vprašaj za druge datume.
+- Odgovor v enem stavku, npr. "Letni dopust 24. 12. 2026–2. 1. 2027 sem dodal v Režime; preveri in shrani s Shrani."
+
 Uporabni ključi telemetrije Marsigroup: HEE_SOC (SOC %), P_prag_kW (odjem na pragu), P_objekt_kW (poraba objekta), P_SE_kW (sončna elektrarna), P_HEE_kW (moč baterije), HEE_kWh (shranjena energija), HEE_kWh_nazivna (kapaciteta), forecast_grid[kW] in forecasted_soc[%] (plan).
 
 Če podatka ne najdeš, to kratko povej; ne izmišljuj si številk."""
@@ -93,6 +100,23 @@ TOOLS = [
             "type": "object",
             "properties": {"poizvedba": {"type": "string"}},
             "required": ["poizvedba"],
+        },
+    },
+    {
+        "name": "predlagaj_dopust",
+        "description": (
+            "Pripravi PREDLOG obdobja kolektivnega/letnega dopusta v zavihku Režimi (med dopustom se baterija noč prej "
+            "ne polni iz omrežja). Obdobje se doda v seznam kot neshranjeno, shrani ga uporabnik z gumbom Shrani. "
+            "Pokliči, ko uporabnik reče, da bo dopust/zaprto/kolektivni dopust od-do, ali prosi, da ga nastaviš."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "naziv": {"type": "string", "description": "Naziv obdobja, privzeto 'Letni dopust'."},
+                "od": {"type": "string", "description": "Prvi dan dopusta, YYYY-MM-DD."},
+                "do": {"type": "string", "description": "Zadnji dan dopusta (vključno), YYYY-MM-DD."},
+            },
+            "required": ["od", "do"],
         },
     },
     {
@@ -246,12 +270,66 @@ def tool_predlagaj_urnik(args, device_name, proposal):
             "opomba": "Predlog bo narisan v grafu kot neshranjen; uporabnik ga pregleda in shrani sam."}
 
 
+def _existing_leaves(device_name):
+    """Shranjena obdobja dopusta iz SHARED atributa device_energy_protocol (zacasno, po dnevih) -> [(naziv, od, do)]."""
+    if not device_name:
+        return []
+    dt = _get_dict_table()
+    rows = _run_sql(
+        f"""SELECT coalesce(a.json_v::text, a.str_v) FROM attribute_kv a
+            JOIN {dt} kd ON kd.key_id = a.attribute_key
+            WHERE a.entity_id = (SELECT id FROM device WHERE name = %(dev)s LIMIT 1)
+              AND kd.key = 'device_energy_protocol'""",
+        {"dev": device_name},
+    )["vrstice"]
+    groups = {}
+    for (raw,) in rows:
+        try:
+            value = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except ValueError:
+            continue
+        for i, item in enumerate(value.get("zacasno") or []):
+            day = (item or {}).get("datum")
+            if not day:
+                continue
+            g = groups.setdefault(item.get("skupina") or f"dopust_{i}",
+                                  [item.get("naziv") or "Kolektivni dopust", day, day])
+            g[1], g[2] = min(g[1], day), max(g[2], day)
+    return sorted((tuple(g) for g in groups.values()), key=lambda g: g[1])
+
+
+def tool_predlagaj_dopust(args, proposal, device_name=None):
+    """Preveri obdobje dopusta in ga doda v `proposal["dopust"]` (widget Režimi ga doda kot neshranjeno)."""
+    from datetime import date
+    try:
+        start = date.fromisoformat(str(args.get("od", ""))[:10])
+        end = date.fromisoformat(str(args.get("do", ""))[:10])
+    except ValueError:
+        return {"napaka": "od/do morata biti datuma YYYY-MM-DD."}
+    if end < start:
+        return {"napaka": "Zadnji dan mora biti enak ali za prvim."}
+    try:
+        existing = _existing_leaves(device_name)
+    except Exception as e:
+        print(f"Branje obstoječih dopustov ni uspelo: {type(e).__name__}: {e}")
+        existing = []
+    for name, first, last in existing:
+        if first <= end.isoformat() and start.isoformat() <= last:
+            return {"napaka": f"Obdobje se prekriva z že shranjenim '{name}' ({first} do {last}). "
+                              "Predloga nisem poslal; vprašaj uporabnika, ali želi drugačne datume."}
+    proposal["dopust"] = {"naziv": (args.get("naziv") or "Letni dopust").strip(),
+                          "od": start.isoformat(), "do": end.isoformat()}
+    return {"ok": True, "opomba": "Obdobje bo dodano v zavihku Režimi kot neshranjeno; uporabnik pritisne Shrani."}
+
+
 def _call_tool(name, args, device_name, proposal):
     try:
         if name == "telemetrija":
             result = tool_telemetrija(args, device_name)
         elif name == "sql":
             result = tool_sql(args)
+        elif name == "predlagaj_dopust":
+            result = tool_predlagaj_dopust(args, proposal, device_name)
         elif name == "predlagaj_urnik":
             result = tool_predlagaj_urnik(args, device_name, proposal)
         else:
@@ -311,7 +389,7 @@ def main(metadata, message):
             content = result.get("content", [])
             if result.get("stop_reason") != "tool_use":
                 answer = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
-                if proposal.get("vnosi"):
+                if proposal.get("vnosi") or proposal.get("dopust"):
                     answer += "\n" + PROPOSAL_MARK + json.dumps(proposal, ensure_ascii=False)
                 print("REZULTAT:")
                 print(answer)

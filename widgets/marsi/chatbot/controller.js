@@ -7,6 +7,7 @@ const floatingBtn = container.querySelector('#aiFloatingBtn');
 const chatModal = container.querySelector('#chatModal');
 const closeBtn = container.querySelector('#chatCloseBtn');
 const backBtn = container.querySelector('#chatBackBtn');
+const newBtn = container.querySelector('#chatNewBtn');
 
 const sendBtn = container.querySelector('#sendBtn');
 const chatInput = container.querySelector('#chatInput');
@@ -39,6 +40,25 @@ function saveStore() {
 }
 
 const store = loadStore();
+
+// pozdrav iz predloge (prvo sporočilo) – ostane ob novem klepetu
+const greetingHtml = chatMessages.innerHTML;
+
+// "+ Novo": pobriše zgodovino (tudi shranjeno v brskalniku) in začne nov klepet
+function newChat() {
+    store.messages = [];
+    store.pendingSince = null;
+    saveStore();
+    chatMessages.innerHTML = greetingHtml;
+    hideTyping();
+    chatInput.value = '';
+    chatInput.style.height = 'auto';
+    if (!isTouchNew()) chatInput.focus();
+}
+
+function isTouchNew() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
 
 
 /* =========================
@@ -304,6 +324,12 @@ function handleAnswer(raw) {
         console.error('Neveljaven predlog urnika:', e);
         return;
     }
+    // predlog obdobja dopusta -> zavihek Režimi (doda neshranjeno obdobje, shrani uporabnik)
+    if (proposal && proposal.dopust && proposal.dopust.od && proposal.dopust.do) {
+        window.iqfleksPredlogDopusta = proposal.dopust;
+        window.dispatchEvent(new CustomEvent('iqfleks:predlog-dopusta', { detail: proposal.dopust }));
+        addMessage('Predlog obdobja je dodan v zavihku Režimi (še ni shranjen). Preglej ga in pritisni Shrani.', 'ai');
+    }
     if (proposal && Array.isArray(proposal.vnosi) && proposal.vnosi.length) {
         window.iqfleksPredlogUrnika = proposal;
         window.dispatchEvent(new CustomEvent('iqfleks:predlog-urnika', { detail: proposal }));
@@ -347,6 +373,12 @@ floatingBtn.addEventListener(
 closeBtn.addEventListener(
     'click',
     closeChat
+);
+
+
+newBtn.addEventListener(
+    'click',
+    newChat
 );
 
 
