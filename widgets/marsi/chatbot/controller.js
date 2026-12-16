@@ -117,7 +117,7 @@ function addMessage(text, type, noSave) {
         const avatar = document.createElement('div');
 
         avatar.className = 'message-avatar';
-        avatar.textContent = 'AI';
+        avatar.textContent = 'TB';
 
         row.appendChild(avatar);
     }
