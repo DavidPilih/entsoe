@@ -64,8 +64,11 @@ CHAT MODAL
   right: 30px;
   bottom: 100px;
 
-  width: 300px;
-  height: 480px;
+  /* velikost se prilagaja zaslonu (David 9. 12.: širina −15 %, višina −10 %):
+     1366x768 ≈ 300x485, 1920x1080 ≈ 425x680, 2560x1440 ≈ 545x900 */
+  width: clamp(255px, 22.1vw, 544px);
+  height: clamp(378px, 63vh, 900px);
+  max-height: calc(100vh - 120px);
 
   opacity: 0;
   visibility: hidden;
@@ -184,11 +187,41 @@ HEADER
 .chat-header-info {
   margin-left: 11px;
   flex: 1;
+  min-width: 0;
 }
 
 .chat-title {
   font-size: 17px;
   font-weight: 600;
+
+  /* ob gumbu "+ Novo" naslov ostane v eni vrstici */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* gumb "+ Novo": začne nov klepet */
+.chat-new-btn {
+  height: 30px;
+  padding: 0 12px;
+  margin-right: 6px;
+
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 15px;
+  background: transparent;
+
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  cursor: pointer;
+
+  transition: background 0.2s ease;
+}
+
+.chat-new-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
 }
 
 .chat-close-btn {
@@ -345,7 +378,16 @@ TYPING
   border-bottom-left-radius: 5px;
 
   display: flex;
+  align-items: center;
   gap: 4px;
+}
+
+.typing-text {
+  margin-left: 6px;
+  color: white;
+  font-size: 13px;
+  font-style: italic;
+  white-space: nowrap;
 }
 
 .typing-message span {
@@ -470,6 +512,14 @@ INPUT
 /* =========================
 MOBILE
 ========================= */
+
+/* večji zasloni: večja pisava v sporočilih in vnosu */
+@media (min-width: 1800px) {
+  .message,
+  #chatInput {
+      font-size: 16px;
+  }
+}
 
 @media (max-width: 500px) {
 

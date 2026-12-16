@@ -148,9 +148,32 @@ function addMessage(text, type, noSave) {
    TYPING
    ========================= */
 
+// Igrivi izrazi med čakanjem na odgovor (menjajo se vsake 2 s)
+const TYPING_PHRASES = [
+    'Lovim elektrone…', 'Polnim možgane…', 'Prižigam žarnico…', 'Brskam po voltih…', 'Ovijam žice…',
+    'Tuhtam na polno moč…', 'Krotim konico…', 'Razvozlavam tarife…', 'Klepetam z baterijo…',
+    'Štejem kilovatne ure…', 'Stiskam ampere…', 'Vrtim števec…', 'Mešam sonce in omrežje…',
+    'Ogrevam tranzistorje…', 'Polnim odgovor…', 'Prižigam iskrico…'
+];
+const typingText = container.querySelector('#typingText');
+let typingTimer = null;
+self.ctx._stopTyping = () => clearInterval(typingTimer);
+
+function nextTypingPhrase() {
+    if (!typingText) return;
+    let phrase;
+    do {
+        phrase = TYPING_PHRASES[Math.floor(Math.random() * TYPING_PHRASES.length)];
+    } while (phrase === typingText.textContent);
+    typingText.textContent = phrase;
+}
+
 function showTyping() {
 
     typingContainer.classList.add('show');
+    nextTypingPhrase();
+    clearInterval(typingTimer);
+    typingTimer = setInterval(nextTypingPhrase, 2000);
 
     scrollToBottom();
 }
@@ -159,6 +182,8 @@ function showTyping() {
 function hideTyping() {
 
     typingContainer.classList.remove('show');
+    clearInterval(typingTimer);
+    typingTimer = null;
 }
 
 
@@ -492,6 +517,9 @@ self.onDestroy = function () {
 
 
 // ThingsBoard sam odstrani widget DOM; odstranimo le poslušalca dogodkov grafa.
+if (self.ctx && self.ctx._stopTyping) {
+    self.ctx._stopTyping();
+}
 if (self.ctx && self.ctx._removeDraftListener) {
     self.ctx._removeDraftListener();
 }
