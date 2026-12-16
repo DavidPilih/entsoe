@@ -11,8 +11,12 @@ from dotenv import load_dotenv
 # Ključ je v .env (mapa Weintek), nikoli v kodi. V Dockerju pride prek env_file.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+# Brezplačni Gemini je pogosto preobremenjen (503/timeout): poskusi modele po vrsti.
+# Lite modeli odgovorijo v 1–3 s, 3.6-flash je bil 15 s do 2 min.
+MODELS = [m.strip() for m in os.getenv(
+    "GEMINI_MODEL", "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.5-flash").split(",") if m.strip()]
+API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+MODEL_TIMEOUT = 30
 MAX_TOKENS = 4096  # pri Geminiju šteje tudi razmišljanje
 MAX_TOOL_ROUNDS = 10
 MAX_ROWS = 300
@@ -341,19 +345,32 @@ def _call_tool(name, args, device_name, proposal):
 
 
 def _post(api_key, body):
-    response = requests.post(
-        API_URL,
-        params={"key": api_key},  # ta tip ključa (AQ.) deluje samo kot ?key=, ne v glavi
-        headers={"content-type": "application/json"},
-        json=body,
-        timeout=120,
-    )
-    if response.status_code >= 400:
-        print("NAPAKA:")
-        print(response.text)
-        # brez raise_for_status: njegovo sporočilo vsebuje URL s ključem
-        raise RuntimeError(f"Gemini HTTP {response.status_code}")
-    return response.json()
+    last = None
+    for model in MODELS:
+        try:
+            response = requests.post(
+                API_URL.format(model=model),
+                params={"key": api_key},  # ta tip ključa (AQ.) deluje samo kot ?key=, ne v glavi
+                headers={"content-type": "application/json"},
+                json=body,
+                timeout=MODEL_TIMEOUT,
+            )
+        except requests.exceptions.Timeout:
+            print(f"Gemini {model}: timeout, poskusim naslednji model")
+            last = "timeout"
+            continue
+        if response.status_code in (429, 500, 503):
+            print(f"Gemini {model}: HTTP {response.status_code}, poskusim naslednji model")
+            last = response.status_code
+            continue
+        if response.status_code >= 400:
+            print("NAPAKA:")
+            print(response.text)
+        if response.status_code >= 400:
+            # brez raise_for_status: njegovo sporočilo vsebuje URL s ključem
+            raise RuntimeError(f"Gemini {model} HTTP {response.status_code}")
+        return response.json()
+    raise RuntimeError(f"Vsi Gemini modeli nedosegljivi ({last})")
 
 
 def main(metadata, message):
