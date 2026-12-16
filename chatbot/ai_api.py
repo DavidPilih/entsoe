@@ -35,9 +35,11 @@ Odgovarjaj v slovenščini in KRATKO: največ 2–4 stavki ali nekaj alinej, bre
 Piši navadno besedilo brez markdowna (brez **, # ali tabel), ker ga okno klepeta ne oblikuje.
 Časovni pas je Europe/Ljubljana. Trenutni čas: {now}.
 
-Dobiš metapodatke naprave (atributi in zadnja telemetrija). Za zgodovino (npr. zadnji teden) uporabi orodji:
-- telemetrija: povprečja/min/max izbranih ključev naprave po intervalih (privzeto zadnjih 7 dni, 60 min).
-- sql: poljubna SELECT poizvedba v PostgreSQL bazo ThingsBoard (samo branje, največ {max_rows} vrstic).
+Dobiš metapodatke naprave (atributi in zadnja telemetrija). Za trenutne vrednosti (SOC, moč zdaj ...) odgovori NEPOSREDNO iz metapodatkov, brez orodij.
+Za zgodovino (npr. včeraj, zadnji teden) VEDNO najprej uporabi orodje telemetrija (hitro):
+- telemetrija: povprečja/min/max izbranih ključev naprave po intervalih (privzeto zadnjih 7 dni, 60 min; za cel dan interval_min 1440).
+- sql: samo kadar telemetrija ne zadošča (npr. urnik device_energy_schedule). SELECT v PostgreSQL bazo ThingsBoard (samo branje, največ {max_rows} vrstic, časovna omejitev 10 s).
+  Pri ts_kv VEDNO filtriraj po entity_id, key (key_id iz slovarja) in ts, sicer poizvedba ne uspe. Ne izmišljuj si uuid-jev.
 
 Baza ThingsBoard (PostgreSQL):
 - device(id uuid, name, type, ...) – naprave; tudi asset(id, name).
@@ -160,7 +162,7 @@ def _connect():
     conn = psycopg2.connect(**DB_CONFIG)
     conn.set_session(readonly=True, autocommit=False)
     with conn.cursor() as cur:
-        cur.execute("SET statement_timeout = 30000")
+        cur.execute("SET statement_timeout = 10000")
     return conn
 
 
