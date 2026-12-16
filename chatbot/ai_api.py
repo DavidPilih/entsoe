@@ -20,7 +20,7 @@ MAX_TOKENS = 500           # kratki odgovori – dolgih besedil (eseji, koda) sp
 MAX_QUESTION_CHARS = 500   # daljša vprašanja zavrnemo pred klicem API
 LIMIT_PER_HOUR = 30        # vprašanj na napravo na uro
 LIMIT_PER_DAY = 100        # vprašanj na napravo na dan
-LOG_FILE = Path(__file__).resolve().parent / "log" / "klepet.log"
+LOG_FILE = Path(__file__).resolve().parent.parent / "cache" / "klepet" / "klepet.log"  # cache = docker volume
 MAX_TOOL_ROUNDS = 6
 MAX_ROWS = 300
 TZ = ZoneInfo("Europe/Ljubljana")
