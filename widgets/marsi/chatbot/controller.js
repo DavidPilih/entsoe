@@ -316,7 +316,7 @@ function handleAnswer(raw) {
         return;
     }
     const text = raw.slice(0, at).trim();
-    addMessage(text || 'Predlog urnika je pripravljen.', 'ai');
+    if (text) addMessage(text, 'ai');
     let proposal = null;
     try {
         proposal = JSON.parse(raw.slice(at + PROPOSAL_MARK.length));
@@ -328,12 +328,12 @@ function handleAnswer(raw) {
     if (proposal && proposal.dopust && proposal.dopust.od && proposal.dopust.do) {
         window.iqfleksPredlogDopusta = proposal.dopust;
         window.dispatchEvent(new CustomEvent('iqfleks:predlog-dopusta', { detail: proposal.dopust }));
-        addMessage('Predlog obdobja je dodan v zavihku Režimi (še ni shranjen). Preglej ga in pritisni Shrani.', 'ai');
+        if (!text) addMessage('Predlog obdobja je dodan v zavihku Režimi (še ni shranjen). Preglej ga in pritisni Shrani.', 'ai');  // AI je to že povedal
     }
     if (proposal && Array.isArray(proposal.vnosi) && proposal.vnosi.length) {
         window.iqfleksPredlogUrnika = proposal;
         window.dispatchEvent(new CustomEvent('iqfleks:predlog-urnika', { detail: proposal }));
-        addMessage('Predlog je narisan v grafu urnika (še ni shranjen). Preglej ga in pritisni Shrani.', 'ai');
+        if (!text) addMessage('Predlog je narisan v grafu urnika (še ni shranjen). Preglej ga in pritisni Shrani.', 'ai');  // AI je to že povedal
     }
 }
 

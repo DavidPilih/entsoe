@@ -12,7 +12,7 @@ import tbenv  # noqa: F401,E402
 from thingsboard_send_data import _request  # noqa: E402
 
 TYPE_ID = "9d095df0-f3ab-11f1-aa09-21dd16aeebab"
-EXPECTED_VERSION = 8
+EXPECTED_VERSION = 9
 SRC = os.path.join(ROOT, "widgets", "marsi", "chatbot")
 
 wt = _request("GET", f"/api/widgetType/{TYPE_ID}").json()
