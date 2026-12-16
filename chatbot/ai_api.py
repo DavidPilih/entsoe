@@ -11,13 +11,9 @@ from dotenv import load_dotenv
 # Ključ je v .env (mapa Weintek), nikoli v kodi. V Dockerju pride prek env_file.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-# Brezplačni Gemini je pogosto preobremenjen (503/timeout): poskusi modele po vrsti.
-# Lite modeli odgovorijo v 1–3 s, 3.6-flash je bil 15 s do 2 min.
-MODELS = [m.strip() for m in os.getenv(
-    "GEMINI_MODEL", "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.5-flash").split(",") if m.strip()]
-API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MODEL_TIMEOUT = 30
-MAX_TOKENS = 4096  # pri Geminiju šteje tudi razmišljanje
+API_URL = "https://api.anthropic.com/v1/messages"
+MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+MAX_TOKENS = 1024
 MAX_TOOL_ROUNDS = 10
 MAX_ROWS = 300
 TZ = ZoneInfo("Europe/Ljubljana")
@@ -87,7 +83,7 @@ TOOLS = [
     {
         "name": "telemetrija",
         "description": "Zgodovina telemetrije naprave, agregirana po intervalih (avg, min, max). Privzeto zadnjih 7 dni po 60 min.",
-        "parameters": {
+        "input_schema": {
             "type": "object",
             "properties": {
                 "kljuci": {"type": "array", "items": {"type": "string"}, "description": "Imena telemetrijskih ključev, npr. iz metapodatkov."},
@@ -102,7 +98,7 @@ TOOLS = [
     {
         "name": "sql",
         "description": "Izvede SELECT poizvedbo (samo branje) v bazi ThingsBoard in vrne vrstice kot JSON.",
-        "parameters": {
+        "input_schema": {
             "type": "object",
             "properties": {"poizvedba": {"type": "string"}},
             "required": ["poizvedba"],
@@ -115,7 +111,7 @@ TOOLS = [
             "ne polni iz omrežja). Obdobje se doda v seznam kot neshranjeno, shrani ga uporabnik z gumbom Shrani. "
             "Pokliči, ko uporabnik reče, da bo dopust/zaprto/kolektivni dopust od-do, ali prosi, da ga nastaviš."
         ),
-        "parameters": {
+        "input_schema": {
             "type": "object",
             "properties": {
                 "naziv": {"type": "string", "description": "Naziv obdobja, privzeto 'Letni dopust'."},
@@ -132,7 +128,7 @@ TOOLS = [
             "shrani uporabnik v grafu (gumb Shrani). Vrednost je želena moč iz omrežja NA PRAGU v kW, celo število 0–186 "
             "(186 = baterija miruje); null = ura ostane na avtomatiki. Zadnji klic za isto obdobje velja."
         ),
-        "parameters": {
+        "input_schema": {
             "type": "object",
             "properties": {
                 "naprava": {"type": "string", "description": "Ime naprave; privzeto trenutna naprava."},
@@ -143,7 +139,7 @@ TOOLS = [
                         "type": "object",
                         "properties": {
                             "od": {"type": "string"}, "do": {"type": "string"},
-                            "kw": {"type": "integer", "nullable": True},
+                            "kw": {"type": ["integer", "null"]},
                         },
                         "required": ["od", "do", "kw"],
                     },
@@ -347,38 +343,23 @@ def _call_tool(name, args, device_name, proposal):
 
 
 def _post(api_key, body):
-    last = None
-    for model in MODELS:
-        try:
-            response = requests.post(
-                API_URL.format(model=model),
-                params={"key": api_key},  # ta tip ključa (AQ.) deluje samo kot ?key=, ne v glavi
-                headers={"content-type": "application/json"},
-                json=body,
-                timeout=MODEL_TIMEOUT,
-            )
-        except requests.exceptions.Timeout:
-            print(f"Gemini {model}: timeout, poskusim naslednji model")
-            last = "timeout"
-            continue
-        if response.status_code in (429, 500, 503):
-            print(f"Gemini {model}: HTTP {response.status_code}, poskusim naslednji model")
-            last = response.status_code
-            continue
-        if response.status_code >= 400:
-            print("NAPAKA:")
-            print(response.text)
-        if response.status_code >= 400:
-            # brez raise_for_status: njegovo sporočilo vsebuje URL s ključem
-            raise RuntimeError(f"Gemini {model} HTTP {response.status_code}")
-        return response.json()
-    raise RuntimeError(f"Vsi Gemini modeli nedosegljivi ({last})")
+    response = requests.post(
+        API_URL,
+        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+        json=body,
+        timeout=120,
+    )
+    if response.status_code >= 400:
+        print("NAPAKA:")
+        print(response.text)
+        response.raise_for_status()
+    return response.json()
 
 
 def main(metadata, message):
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        print("NAPAKA: manjka GEMINI_API_KEY v .env")
+        print("NAPAKA: manjka ANTHROPIC_API_KEY v .env")
         return None
 
     try:
@@ -395,41 +376,30 @@ def main(metadata, message):
     system = SYSTEM_PROMPT.format(
         now=datetime.now(TZ).strftime("%Y-%m-%d %H:%M (%A)"), max_rows=MAX_ROWS, dict_table=dict_table
     )
-    contents = [{
+    messages = [{
         "role": "user",
-        "parts": [{"text": f"Metapodatki naprave:\n{metadata}\n\nVprašanje uporabnika: {message}"}],
+        "content": f"Metapodatki naprave:\n{metadata}\n\nVprašanje uporabnika: {message}",
     }]
-    body = {
-        "systemInstruction": {"parts": [{"text": system}]},
-        "tools": [{"functionDeclarations": TOOLS}],
-        "generationConfig": {"maxOutputTokens": MAX_TOKENS},
-    }
 
     proposal = {}
     try:
         for _ in range(MAX_TOOL_ROUNDS):
-            result = _post(api_key, {**body, "contents": contents})
-            candidates = result.get("candidates") or []
-            content = (candidates[0].get("content") if candidates else None) or {"role": "model", "parts": []}
-            parts = content.get("parts") or []
-            calls = [p["functionCall"] for p in parts if "functionCall" in p]
-            if not calls:
-                # besedilo brez "misli" (thought) delov
-                answer = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-                if not answer:
-                    print("Prazen odgovor:", json.dumps(result, ensure_ascii=False)[:500])
-                    answer = "Žal nisem dobil odgovora."
+            result = _post(api_key, {
+                "model": MODEL, "max_tokens": MAX_TOKENS, "system": system,
+                "tools": TOOLS, "messages": messages,
+            })
+            content = result.get("content", [])
+            if result.get("stop_reason") != "tool_use":
+                answer = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
                 if proposal.get("vnosi") or proposal.get("dopust"):
                     answer += "\n" + PROPOSAL_MARK + json.dumps(proposal, ensure_ascii=False)
                 print("REZULTAT:")
                 print(answer)
                 return answer
-            # odgovor modela vrnemo nespremenjen (vsebuje thoughtSignature, ki ga Gemini zahteva)
-            contents.append(content)
-            contents.append({"role": "user", "parts": [
-                {"functionResponse": {"name": c["name"], "response": {
-                    "rezultat": json.loads(_call_tool(c["name"], c.get("args") or {}, device_name, proposal))}}}
-                for c in calls
+            messages.append({"role": "assistant", "content": content})
+            messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": b["id"], "content": _call_tool(b["name"], b.get("input", {}), device_name, proposal)}
+                for b in content if b.get("type") == "tool_use"
             ]})
         return "Žal mi ni uspelo pridobiti odgovora (preveč korakov)."
 
