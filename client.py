@@ -1,8 +1,10 @@
 import math
+import os
 import queue
 import json
 import time
 from datetime import date, timedelta
+from pathlib import Path
 import pandas as pd
 from psycopg2.extras import execute_values
 from config import db_connect, device_settings, fetch_device_id, to_ms
@@ -29,6 +31,10 @@ def fetch_manual_schedule(device_id, start, end):
         conn.close()
 
 
+class NoRegimesError(ValueError):
+    """Naprava nima atributa z režimi (ni napaka pri branju)."""
+
+
 def fetch_device_regimes(device_id):
     conn = db_connect()
     try:
@@ -45,7 +51,7 @@ def fetch_device_regimes(device_id):
         conn.close()
 
     if row is None:
-        raise ValueError("Naprava nima shared atributa device_energy_protocol.")
+        raise NoRegimesError("Naprava nima shared atributa device_energy_protocol.")
     value = row[0] if row[0] is not None else row[1]
     if isinstance(value, str):
         try:
@@ -85,7 +91,8 @@ def is_slovenian_holiday(target_date):
     return (target_date.month, target_date.day) in fixed_holidays or target_date in movable_holidays
 
 
-def regime_for_date(regimes, target_date):
+def temporary_regime(regimes, target_date):
+    """Režim iz obdobij po datumih (zacasno = kolektivni dopust) za ta dan; None, če ga ni."""
     date_key = target_date.isoformat()
     temporary = regimes.get("zacasno", [])
     if isinstance(temporary, list):
@@ -93,6 +100,55 @@ def regime_for_date(regimes, target_date):
             if (isinstance(item, dict) and item.get("datum") == date_key
                     and isinstance(item.get("rezim"), str) and item["rezim"]):
                 return item["rezim"]
+    return None
+
+
+LEAVE_REGIME = "samooskrba"
+REGIMES_CACHE_DIR = Path(__file__).with_name("cache") / "regimes"
+
+
+def is_leave(regimes, ts, charge_from=22):
+    """Ali ob lokalnem času ts velja kolektivni dopust (samo iz sonca, setpoint 0).
+
+    Šteje samo zacasno: v stalno je "samooskrba" zaklenjena oznaka OBIČAJNEGA tedna (widget rezimi_2_marsi),
+    zato ne sme izklopiti nočnega polnjenja. Od charge_from (22h) velja režim naslednjega dne, ker se ponoči
+    polni za naslednji dan: zadnji dan dopusta ob 22h se začne običajno polnjenje."""
+    day = ts.date() + timedelta(days=1 if ts.hour >= charge_from else 0)
+    return temporary_regime(regimes or {}, day) == LEAVE_REGIME
+
+
+def load_regimes(name):
+    """Režimi naprave iz TB atributa; ob izpadu branja zadnji uspešno prebrani (cache/regimes/<naprava>.json).
+
+    Nikoli ne sproži napake. Naprava brez atributa → {}; branje ne uspe in cache ni → {}."""
+    path = REGIMES_CACHE_DIR / f"{name.replace('/', '_')}.json"
+    try:
+        regimes = fetch_device_regimes(fetch_device_id(name))
+    except NoRegimesError:
+        regimes = {}
+    except Exception as exc:
+        print(f"NAPAKA [režimi {name}] branje ni uspelo ({type(exc).__name__}: {exc}); uporabim zadnje shranjene.",
+              flush=True)
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            return cached if isinstance(cached, dict) else {}
+        except Exception as cache_exc:
+            print(f"NAPAKA [režimi {name}] shranjenih režimov ni ({type(cache_exc).__name__}); brez dopusta.", flush=True)
+            return {}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(f".{os.getpid()}.tmp")  # pišeta dva procesa (server in BHEE)
+        temp.write_text(json.dumps(regimes, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, path)
+    except Exception as exc:
+        print(f"NAPAKA [režimi {name}] shranjevanje v cache ni uspelo ({type(exc).__name__}: {exc}).", flush=True)
+    return regimes
+
+
+def regime_for_date(regimes, target_date):
+    temporary = temporary_regime(regimes, target_date)
+    if temporary:
+        return temporary
 
     permanent = regimes.get("stalno")
     if not isinstance(permanent, dict):

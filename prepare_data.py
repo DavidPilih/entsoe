@@ -324,6 +324,8 @@ def grid_setpoint(order, empty_soc=None, idle_setpoint=None, full_soc=1.):
       None (krmilnik ob None obdrži zadnjo vrednost); visok setpoint (npr. 186) polne baterije ne premakne.
       Delno polna baterija v mirovanju dobi napovedan odjem (baterija ~0), ker bi jo 186 polnil iz omrežja.
     """
+    if order.get("self_use"):  # kolektivni dopust (algo_marsi, leave)
+        return "self_consumption", 0.0
     battery, grid = order["battery_kw"], round(order["grid_kw"], 3)
     if abs(battery) <= 1e-6:
         if empty_soc is not None and order["soc"] <= empty_soc + 1e-3:
@@ -469,9 +471,14 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     if fixed and fixed.get('algo') == 'marsi' and manual is None:
         # Enostaven algoritem (algo_marsi.py): ponoči polni, 6–14 prazni z ravnim odjemom.
         from algo_marsi import optimize_marsi
+        from client import is_leave, load_regimes  # tu, da ni krožnega uvoza
+        regimes = load_regimes(unique_id) if unique_id else {}
+        leave = [is_leave(regimes, ts, fixed.get('charge_from', 22)) for ts in timestamps]
+        if any(leave):
+            progress("Kolektivni dopust: samo iz sonca, brez nočnega polnjenja iz omrežja.")
         orders = optimize_marsi(trade_data, timestamps, capacity, power, soc, min_soc, max_soc,
                                 solar_kw, loads, margin, minimum_profit, trade_mask,
-                                sell_margin, buy_prices, fixed)
+                                sell_margin, buy_prices, fixed, leave)
     else:
         orders = optimize_energy(trade_data, capacity, power, soc, min_soc, max_soc,
                                  solar_kw, loads, margin, minimum_profit, active=trade_mask,
@@ -562,7 +569,7 @@ if __name__ == "__main__":
 
     try:
 
-        bsp_cene_obdobje("2026-09-01", "2026-09-30", "cene_september.csv")
+        bsp_cene_obdobje("2026-11-01", "2026-11-30", "cene_november.csv")
         raise SystemExit
         
         result = main(capacity=10, power=5, minimum_profit=10, date="2026-05-14", lat=46.8894, lng=15.458, from_time="00:00", soc="0.0", include_next_day=False, margin=0.1)

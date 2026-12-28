@@ -365,6 +365,17 @@ def active_override(fixed, now_ms=None):
     return override.get("operation", "self_consumption"), None if setpoint is None else float(setpoint)
 
 
+def leave_command(slot_ms, fixed):
+    """Kolektivni dopust (widget Režimi, TB atribut device_energy_protocol) → self_consumption 0; sicer None.
+    Baterija pokriva porabo in polni samo iz sonca, ponoči ne polni iz omrežja (client.is_leave)."""
+    import pandas as pd
+    from client import is_leave, load_regimes
+    now = pd.Timestamp(slot_ms, unit="ms", tz="UTC").tz_convert("Europe/Ljubljana")
+    if is_leave(load_regimes(DEVICE_NAME), now, fixed.get("charge_from", 22)):
+        return "self_consumption", 0.0
+    return None
+
+
 def apply_guards(operation, setpoint, fixed, soc=None, net_load=None):
     """Varovalke (vsaka velja samo, če je v devices.json fixed_marsi vklopljena). Čista funkcija.
 
@@ -436,6 +447,17 @@ def build_payload():
                     "power_setpoint[kW]": setpoint, "operation": operation}
         except Exception as exc:
             print(f"Ročni urnik ni uspel ({type(exc).__name__}: {exc}); avtomatika.")
+    # Prednost: override > ročni urnik > kolektivni dopust > avtomatika.
+    try:
+        leave = leave_command(slot_ms, device_settings(DEVICE_NAME).get("fixed_marsi", {}))
+    except Exception as exc:
+        leave = None
+        print(f"NAPAKA: režima ni bilo mogoče upoštevati ({type(exc).__name__}: {exc}); avtomatika.")
+    if leave is not None:
+        operation, setpoint = leave
+        print("Kolektivni dopust: samooskrba, setpoint 0.")
+        return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
+                "power_setpoint[kW]": setpoint, "operation": operation}
     try:
         settings = device_settings(DEVICE_NAME)
         command = realtime(settings, settings.get("fixed_marsi", {}))

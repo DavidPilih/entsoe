@@ -103,7 +103,9 @@ def plan_charge(start, timestamps, active, net_kw, need, charge_max, grid_limit,
 
 
 def optimize_marsi(data, timestamps, capacity, power, soc, min_soc, max_soc, solar_kw,
-                   consumption_kw, margin, minimum_profit, active, sell_margin, buy_prices, fixed):
+                   consumption_kw, margin, minimum_profit, active, sell_margin, buy_prices, fixed, leave=None):
+    """leave (neobvezno): seznam True/False po intervalih – kolektivni dopust: baterija pokriva porabo in polni
+    samo iz presežka sonca (cilj 0 na pragu), brez polnjenja iz omrežja."""
     low, high = capacity * min_soc, capacity * max_soc
     energy = min(high, max(low, capacity * soc))
     # Največja moč polnjenja: del nazivne moči in meja odjema iz omrežja.
@@ -117,7 +119,10 @@ def optimize_marsi(data, timestamps, capacity, power, soc, min_soc, max_soc, sol
     orders = []
     for t, ts in enumerate(timestamps):
         battery = 0.
-        if active[t] and is_discharge_time(ts, fixed):
+        on_leave = bool(leave and leave[t] and active[t])
+        if on_leave:
+            battery = min(max(-net_kw[t], -power, -(energy - low) / H), power, (high - energy) / H)
+        elif active[t] and is_discharge_time(ts, fixed):
             if t not in plan:  # prvi interval okna: naredi načrt za celo okno
                 plan = plan_discharge(t, timestamps, active, net_kw, energy - low, power, fixed)
             battery = max(plan[t], -(energy - low) / H)
@@ -139,5 +144,7 @@ def optimize_marsi(data, timestamps, capacity, power, soc, min_soc, max_soc, sol
                                sell_margin, buy_prices[t])
         energy = min(high, max(low, row['soc'] * capacity))
         row['soc'] = energy / capacity
+        if on_leave:
+            row['self_use'] = True  # prepare_data.grid_setpoint → self_consumption 0
         orders.append(row)
     return orders
