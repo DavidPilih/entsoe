@@ -36,14 +36,15 @@ class LeaveTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def send(self, when, regimes=REGIMES, manual=None, fixed=FIXED):
+    def send(self, when, regimes=REGIMES, manual=None, fixed=FIXED, net=10.):
         """build_payload za čas when; avtomatika je nadomeščena z AUTO. regimes: slovar ali izjema."""
         fetch = {"side_effect": regimes} if isinstance(regimes, Exception) else {"return_value": regimes}
+        read = {"side_effect": net} if isinstance(net, Exception) else {"return_value": net}
         with mock.patch.object(client, "fetch_device_regimes", **fetch), \
                 mock.patch.object(bhee, "current_slot_ms", return_value=int(at(when).timestamp() * 1000)), \
                 mock.patch.object(bhee, "device_settings", return_value={"fixed_marsi": fixed}), \
                 mock.patch.object(bhee, "read_manual", return_value=manual), \
-                mock.patch.object(bhee, "read_net_load", return_value=10.), \
+                mock.patch.object(bhee, "read_net_load", **read), \
                 mock.patch.object(bhee, "realtime", return_value=AUTO):
             payload = bhee.build_payload()
         self.assertTrue(payload["success"])
@@ -68,6 +69,13 @@ class LeaveTests(unittest.TestCase):
         with mock.patch.object(bhee.time, "time", return_value=at("2026-12-28 10:00").timestamp()):
             self.assertEqual(self.send("2026-12-28 10:00", manual=100., fixed=dict(FIXED, override=override)),
                              ("idle", 186.))
+
+    def test_leave_setpoint(self):
+        # 2 kW namesto 0, a nikoli nad neto odjemom (sicer bi baterija polnila iz omrežja); brez meritve 0.
+        fixed = dict(FIXED, leave_setpoint_kw=2)
+        for net, expected in ((10., 2.), (1.26, 1.3), (0., 0.), (-30., 0.), (None, 0.), (RuntimeError("baza"), 0.)):
+            self.assertEqual(self.send("2026-12-28 23:00", fixed=fixed, net=net), ("self_consumption", expected), net)
+        self.assertEqual(self.send("2027-01-04 10:00", fixed=fixed), AUTO)        # po dopustu nespremenjeno
 
     def test_read_failure(self):
         error = RuntimeError("ni baze")

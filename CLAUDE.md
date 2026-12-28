@@ -81,6 +81,8 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   (`solar_calibration.py`: TB `solar.actual_power` = `P_SE_kW` proti Open-Meteo obsevanju, ure > 100 W/m²,
   meje 0.4–1.1, cache `cache/solar_factor/`, `solar_factor` je rezerva). Pregled: `python solar_calibration.py`.
   Testni izračun za cel dan od 00:00 s SOC 0 (brez zapisa v bazo, pošlje v TB + graf): `python marsi_today.py`.
+  `leave_setpoint_kw` (2): med kolektivnim dopustom BHEE_simon_MQTT pošlje self_consumption s tem odjemom namesto 0,
+  največ izmerjeni neto odjem (ob višku sonca ali brez meritve 0).
 - `Marsigroup` (skupina 13, en vir za vse): `HEE_SOC`, min(`HEE_P_max_prejem`, `HEE_P_max_oddaja`), kapaciteta
   `HEE_kWh_nazivna` (`HEE_kWh` je shranjena energija, ne kapaciteta), sonce `P_nazivna_SE_kW`. Napoved porabe: `consumption2.py`.
 - `forecast_consumption[kW]` mora biti na `03-enerArkAgg`: `python consumption.py` (`TB_DEVICE` v datoteki).
