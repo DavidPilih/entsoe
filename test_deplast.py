@@ -122,6 +122,7 @@ class DeplastSpreadTests(unittest.TestCase):
     CONTROL = {"workday_no_export": True, "export_limit_kw": 175, "sell_fee_eur_mwh": 14,
                "sell_fee_periods": [{"from": "2026-01-01", "to": "2026-12-31", "fee": 14},
                                     {"from": "2027-01-01", "to": "2027-03-31", "fee": 45}],
+               "regime_periods": [{"from": "2026-12-28", "to": "2027-01-10", "regime": "trgovanje_s_prevzemom"}],
                "leave": [{"from": "2026-12-28", "to": "2027-01-10"}]}
 
     def run_dp(self, start, buy, sell, load=0., solar=(0., 0.), soc=0.05):
@@ -282,8 +283,193 @@ class DeplastSpreadTests(unittest.TestCase):
                 self.assertEqual(service.build_payload()["power_setpoint[kW]"], expected)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class DeplastRegimeTests(unittest.TestCase):
+    """Režimi (widget ali devices.json), rezerva za sonce ob izgubni oddaji in ravnanje servisa."""
+    S, B, N = "trgovanje_s_prevzemom", "trgovanje_brez_prevzema", "navadni"
+    CONTROL = {**DeplastSpreadTests.CONTROL, "grid_charge_cost_eur_mwh": 26, "charge_grid_limit_kw": 165,
+               "charge_power_frac": 0.6, "solar_reserve_pct_per_hour": 3}
+
+    def widget(self, week=None, periods=()):
+        keys = ("pon", "tor", "sre", "cet", "pet", "sob", "ned", "prazniki")
+        return {"schema_version": 2, "stalno": {key: week for key in keys},
+                "zacasno": [{"datum": day, "rezim": regime} for day, regime in periods]}
+
+    def plan(self, start, prices, solar, load=0., soc=0.05, regime=None, control=None, regimes=None):
+        """Cel prepare_data.main z umetnimi urnimi cenami in soncem; vrne bilanco od start naprej."""
+        import contextlib
+        import io
+        from unittest import mock
+        import client
+        import prepare_data
+        start = pd.Timestamp(start)
+        times = list(pd.date_range(start.normalize(), start + pd.Timedelta(hours=len(prices)), freq="15min",
+                                   inclusive="left"))
+        hour = [int((t - start).total_seconds() // 3600) for t in times]
+        price = [(t, float(prices[h]) if h >= 0 else 0.) for t, h in zip(times, hour)]
+        sun = [solar[h] if h >= 0 else 0. for h in hour]
+        today = sum(t.date() == start.date() for t in times)
+        control = dict(control or self.CONTROL)
+        if regime:
+            control["regime_periods"] = [{"from": "2000-01-01", "to": "2099-01-01", "regime": regime}]
+        self.log = io.StringIO()
+        with contextlib.redirect_stdout(self.log), \
+             mock.patch.object(prepare_data, "device_settings", return_value={"control": control}), \
+             mock.patch.object(prepare_data, "load_prices", return_value=(price, today, len(times) > today)), \
+             mock.patch.object(prepare_data, "load_solar", return_value=({"rated_power_kw": 100.}, sun)), \
+             mock.patch.object(prepare_data, "load_consumption", return_value=[load] * len(times)), \
+             mock.patch.object(prepare_data, "fetch_leave_net", side_effect=RuntimeError("baza")), \
+             mock.patch.object(client, "load_regimes", return_value=regimes or {}):
+            result, _ = prepare_data.main(645., 300., 0., start.strftime("%Y-%m-%d"), 46., 15.,
+                                          start.strftime("%H:%M"), soc, True, True, margin=0., min_soc=0.05,
+                                          use_consumption=True, unique_id="Deplast", render_graph=False, sell_margin=0.)
+        return result["energy_balance"]
+
+    def test_regime_source(self):
+        from client import trading_regime
+        day = lambda d: pd.Timestamp(d).date()
+        pick = lambda regimes, d: trading_regime(self.CONTROL, regimes, day(d))
+        self.assertEqual([pick({}, d) for d in ("2026-12-27", "2026-12-28", "2027-01-10", "2027-01-11")],
+                         [self.N, self.S, self.S, self.N])                       # brez widgeta: devices.json
+        self.assertEqual(pick(self.widget(), "2026-12-29"), self.N)              # widget shranjen, nič izbrano
+        self.assertEqual(pick(self.widget(self.B), "2027-02-01"), self.B)
+        shut = self.widget(None, [("2026-12-29", self.B)])
+        self.assertEqual([pick(shut, d) for d in ("2026-12-29", "2026-12-30")], [self.B, self.N])
+
+    def test_unknown_regime_uses_devices_json(self):
+        import contextlib
+        import io
+        from client import trading_regime
+        day = pd.Timestamp("2026-12-29").date()
+        for bad in (self.widget("bsp"), {"nekaj": 1}, ["x"], self.widget(7)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(trading_regime(self.CONTROL, bad, day), self.S)
+            self.assertIn("OPOZORILO", out.getvalue())
+
+    def test_three_regimes(self):
+        # torek: poceni, nato drago; poraba 50, sonce 80 v prvih urah
+        prices, solar = [60.] * 3 + [200.] * 3, [80.] * 3 + [0.] * 3
+        result = {r: self.plan("2027-02-02 09:00", prices, solar, 50., regime=r) for r in (self.N, self.S, self.B)}
+        bought = {r: sum(o["grid_to_battery_kw"] for o in rows) / 4 for r, rows in result.items()}
+        sold = {r: sum(o["grid_export_kw"] for o in rows if o["battery_kw"] < 0) / 4 for r, rows in result.items()}
+        self.assertLess(sold[self.N], 1e-6)                  # navadni: med delavniki brez oddaje iz baterije
+        self.assertGreater(bought[self.N], 10)               # za lastno porabo sme kupiti
+        self.assertGreater(sold[self.S], 100)
+        self.assertGreater(bought[self.S], 100)
+        self.assertGreater(sum(o["solar_to_battery_kw"] for o in result[self.B]) / 4, 75)
+        self.assertLess(max(o["grid_to_battery_kw"] for o in result[self.B]), 1e-6)
+
+    def test_solar_only_never_buys_even_at_negative_price(self):
+        for load in (0., 50.):
+            rows = self.plan("2027-02-02 09:00", [-200.] * 3 + [300.] * 3, [40.] * 6, load, regime=self.B)
+            self.assertLess(max(o["grid_to_battery_kw"] for o in rows), 1e-6)
+
+    def test_davids_example(self):
+        # -100, -10, -10, 20, sonce 10 kWh/h: po prvi uri ostane 2 × 3 % + 20 kWh prostora.
+        rows = self.plan("2026-12-29 10:00", [-100., -10., -10., 20.], [10.] * 4, soc=0.75, regime=self.S)
+        room = (1 - rows[3]["soc"]) * 645
+        self.assertGreaterEqual(room, 2 * 0.03 * 645 + 20 - 1e-6)
+        self.assertLess(room, 2 * 0.03 * 645 + 20 + 3)                      # sicer napolni do konca
+        self.assertLess(sum(o["grid_export_kw"] for o in rows[:12]) / 4, 3.1)   # sonce v baterijo (korak urnika 0,75 kWh)
+        self.assertTrue(all(o["battery_kw"] >= -1e-9 for o in rows[:12]))
+        self.assertGreaterEqual((1 - rows[11]["soc"]) * 645, 2 * 0.03 * 645 - 1e-6)  # 6 % ostane za napako napovedi
+        none = self.plan("2026-12-29 10:00", [-100., -10., -10., 20.], [10.] * 4, soc=0.75, regime=self.S,
+                         control={**self.CONTROL, "solar_reserve_pct_per_hour": 0})
+        self.assertAlmostEqual((1 - none[3]["soc"]) * 645, 20., delta=3)
+
+    def test_no_reserve_without_sun(self):
+        rows = self.plan("2027-02-02 00:00", [-100., -10., -10., 200.], [0.] * 4, soc=0.75, regime=self.S)
+        self.assertGreater(max(o["soc"] for o in rows), 0.995)
+        self.assertNotIn("Oddaja v izgubi", self.log.getvalue())
+
+    def test_reserve_when_window_is_ahead(self):
+        # ponoči poceni nakup, opoldne tri izgubne ure s 30 kW sonca: pred njimi ostane 3 × (30 + 19,35) kWh
+        rows = self.plan("2027-02-02 02:00", [-50.] * 4 + [50.] * 4 + [5.] * 3 + [150.] * 3,
+                         [0.] * 8 + [30.] * 3 + [0.] * 3, regime=self.S)
+        self.assertGreaterEqual((1 - rows[31]["soc"]) * 645, 3 * (30 + 0.03 * 645) - 1e-6)
+
+    def test_inside_window_full_battery_is_not_dumped(self):
+        rows = self.plan("2027-02-02 11:00", [5.] * 3 + [150.] * 2, [30.] * 3 + [0.] * 2, soc=0.97, regime=self.S)
+        self.assertTrue(all(o["battery_kw"] >= -1e-9 for o in rows[:12]))
+        self.assertGreater(rows[11]["soc"], 0.99)            # še vedno pobere sonce, dokler je prostor
+
+    def test_loss_limit_follows_sell_fee(self):
+        # BSP 30: 2026 zaslužek +16, 2027 −15
+        for start, loss in (("2026-12-29 10:00", False), ("2027-01-05 10:00", True)):
+            rows = self.plan(start, [30.] * 3, [50.] * 3)
+            self.assertEqual(rows[0]["sell_price"] < 0, loss)
+            self.assertEqual("Oddaja v izgubi" in self.log.getvalue(), loss)
+
+    def test_no_battery_export_at_loss(self):
+        # Polna baterija, zelo negativna cena pozneje: ne prazni v omrežje v izgubi, da bi spet kupila.
+        rows = self.plan("2027-02-02 10:00", [0.] * 2 + [-400.] * 2, [0.] * 4, soc=1., regime=self.S)
+        self.assertTrue(all(o["battery_kw"] >= -1e-9 for o in rows))
+
+    def test_end_of_trading_in_january(self):
+        # nedelja 10. 1. proda; ponedeljek 11. 1. (navadni) iz baterije ne oddaja
+        rows = self.plan("2027-01-10 20:00", [100.] * 4 + [300.] * 4, [0.] * 8, soc=1.)
+        self.assertGreater(sum(o["grid_export_kw"] for o in rows[:16]), 10)
+        self.assertLess(sum(o["grid_export_kw"] for o in rows[16:]), 1e-6)
+
+    def test_widget_leave_uses_measured_load(self):
+        from unittest import mock
+        import client
+        import prepare_data
+        times = [pd.Timestamp("2027-04-30 12:00"), pd.Timestamp("2027-05-03 12:00")]
+        with mock.patch.object(client, "load_regimes", return_value=self.widget(None, [("2027-04-30", self.B)])):
+            self.assertEqual(prepare_data.control_regimes("Deplast", times, self.CONTROL),
+                             ([self.B, self.N], [True, False]))
+
+    # --- servis
+    def test_service_stores_surplus_at_loss(self):
+        idle = slots("i", "i")
+        run = lambda net, market, s=idle, soc=60., only=False: realtime_command(
+            T0, s, soc, 645., net, CONTROL, 300., False, only, market)
+        self.assertEqual(run(-40., {T0: (-5., -40.)}), ("self_consumption", 0.0))
+        self.assertEqual(run(-40., {T0: (5., -40.)}), ("self_consumption", -40.0))     # oddaja se splača: po urniku
+        self.assertEqual(run(-40., {}), ("self_consumption", -40.0))                    # ni cene: kot prej
+        self.assertEqual(run(-40., {T0: (-5., -40.)}, soc=100.), ("self_consumption", -40.0))
+        self.assertEqual(run(12., {T0: (-5., 12.)}), ("self_consumption", 12.0))        # brez viška: mirovanje
+        # urnik hrani prostor za cenejšo uro: načrtovanih 30 odda, nepričakovanih 10 shrani
+        later = [idle[0], (T0 + Q, "self_consumption", 0.1, 0.)]
+        self.assertEqual(run(-40., {T0: (-5., -30.), T0 + Q: (-90., 0.)}, later), ("self_consumption", -30.0))
+        self.assertEqual(run(-40., {T0: (-5., -30.), T0 + Q: (-2., 0.)}, later), ("self_consumption", 0.0))
+        # polnjenje iz sonca nad načrtom in star ukaz za prodajo
+        self.assertEqual(run(-80., {T0: (-5., 0.)}, [(T0, "self_consumption", 0.1, 0.)]), ("self_consumption", 0.0))
+        self.assertEqual(run(5., {T0: (-5., -100.)}, [(T0, "discharging", -0.5, -145.)]), ("self_consumption", 0.0))
+
+    def test_service_solar_only_never_buys(self):
+        for net, expected in ((40., 40.0), (-30., 0.0)):
+            self.assertEqual(realtime_command(T0, slots("c", "c"), 30., 645., net, CONTROL, 300., False, True),
+                             ("self_consumption", expected))
+        self.assertEqual(clamp_schedule("charging", 150., CONTROL, False, True), ("self_consumption", 0.0))
+
+    def test_service_reads_regime(self):
+        from unittest import mock
+        import client
+        import deplast_service as service
+        now_ms = int(pd.Timestamp("2027-02-02 10:00", tz="Europe/Ljubljana").timestamp() * 1000)
+        sale, buy = [(now_ms, "discharging", -0.6, -175.)], [(now_ms, "charging", 0.5, 155.)]
+        cases = ((self.S, sale, -175.), (self.B, sale, -175.), (None, sale, 0.), (self.S, buy, 155.), (self.B, buy, 5.))
+        for regime, plan, expected in cases:
+            for market in ({now_ms: (100., -175.)}, RuntimeError("baza")):
+                read = dict(side_effect=market) if isinstance(market, Exception) else dict(return_value=market)
+                with mock.patch.object(service, "device_settings", return_value={
+                        "control": {**self.CONTROL, "realtime": {"enabled": True}}, "capacity_kwh": 645}), \
+                     mock.patch.object(client, "load_regimes", return_value=self.widget(regime)), \
+                     mock.patch.object(service, "read_slots", return_value=plan), \
+                     mock.patch.object(service, "read_market", **read), \
+                     mock.patch.object(service, "read_latest", return_value=90. if plan is sale else 50.), \
+                     mock.patch.object(service, "read_net_load", return_value=5.), \
+                     mock.patch.object(service.time, "time", return_value=now_ms / 1000):
+                    self.assertEqual(service.build_payload()["power_setpoint[kW]"], expected, (regime, plan))
+
+    def test_sell_price_telemetry_only_with_control(self):
+        from client import SELL_PRICE_KEY, balance_data_points
+        rows = self.plan("2026-12-29 10:00", [30.], [0.])
+        self.assertEqual(balance_data_points(rows)[0]["values"][SELL_PRICE_KEY], 16.)
+        del rows[0]["sell_price"]
+        self.assertNotIn(SELL_PRICE_KEY, balance_data_points(rows[:1])[0]["values"])
 
 
 class DayAheadPlanTests(unittest.TestCase):
@@ -329,3 +515,7 @@ class DayAheadPlanTests(unittest.TestCase):
             self.assertEqual(client.day_ahead_telemetry("id", bal, day, req), [])
         with mock.patch.object(client, "day_ahead_written", side_effect=RuntimeError("baza")):
             self.assertEqual(client.day_ahead_telemetry("id", bal, day, req), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

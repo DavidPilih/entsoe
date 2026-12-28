@@ -13,7 +13,10 @@ Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime p
   polnjenje iz sonca nikoli ne kupuje iz omrežja,
 - mirovanje: setpoint = neto (baterija ne dela), a najmanj 0 med delavniki (presežek sonca gre v baterijo)
   oziroma −export_limit_kw ob vikendih,
-- dopust (control "leave"): velja kot vikend, oddaja je dovoljena tudi med delavniki,
+- režim (widget Režimi, rezerva devices.json "regime_periods"): "trgovanje_s_prevzemom" in "trgovanje_brez_prevzema"
+  veljata kot vikend, oddaja je dovoljena vsak dan; brez prevzema se baterija nikoli ne polni iz omrežja,
+- oddaja v izgubi (BSP − strošek < 0, forecast_sell_price iz izračuna): višek sonca gre v baterijo, dokler je
+  prostor, baterija ne prazni v omrežje; prostor, ki ga urnik hrani za še cenejše ure, ostane prost,
 - prazna baterija (SOC ≤ min) in ne polni: self_consumption 0.
 Če realtime ne uspe (ni meritev), pošlje setpoint iz urnika, omejen z istimi mejami.
 
@@ -25,7 +28,7 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, leave_day, measure_device_name
+from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name
 
 DEVICE_NAME = "Deplast"
 TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{DEVICE_NAME}"
@@ -80,11 +83,35 @@ def floor_setpoint(control, workday):
     return -float(control.get("export_limit_kw", 175))
 
 
-def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, power_kw, workday):
-    """(operation, setpoint [kW] na pragu: + odjem, − oddaja) ali None, če ni podatkov. Čista funkcija."""
+def loss_setpoint(slots, net_kw, market):
+    """Najnižji setpoint, ko je oddaja v izgubi; None, če ni v izgubi ali cene ni.
+
+    market: {timestamp_ms: (zaslužek oddaje EUR/MWh, načrtovan prag kW)}. Višek sonca gre v baterijo (0). Izjema:
+    če urnik polni pozneje v še cenejši uri, odda načrtovani del viška, nepričakovani del pa vseeno shrani."""
+    sell, planned_grid = (market or {}).get(slots[0][0], (None, None))
+    if sell is None or sell >= 0:
+        return None
+    if net_kw >= 0:
+        return 0.
+    later = [market[ts][0] for ts, operation, auto, _ in slots[1:]
+             if slot_kind(operation, auto) == "charge" and ts in market and market[ts][0] is not None]
+    if planned_grid is not None and later and min(later) < sell - 1e-6:
+        return max(net_kw, min(0., planned_grid))
+    return 0.
+
+
+def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, power_kw, workday,
+                     solar_only=False, market=None):
+    """(operation, setpoint [kW] na pragu: + odjem, − oddaja) ali None, če ni podatkov. Čista funkcija.
+
+    workday: zero export (navadni režim med delavniki). solar_only: baterija se ne polni iz omrežja.
+    market: zaslužek oddaje in načrtovan prag po intervalih (loss_setpoint); brez njega dela kot prej."""
     if soc_pct is None or capacity_kwh is None or net_kw is None or not slots:
         return None
     floor = floor_setpoint(control, workday)
+    loss = loss_setpoint(slots, net_kw, market)
+    if loss is not None and (soc_pct < 100 or net_kw >= 0):
+        floor = max(floor, loss)
     grid_limit = float(control.get("charge_grid_limit_kw", 400))
     min_soc = float(control.get("min_soc_pct", MIN_SOC_PERCENT))
     kind, end_ms, share_hours = current_block(slots, now_ms)
@@ -95,7 +122,7 @@ def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, powe
     operation, setpoint = "self_consumption", net_kw           # mirovanje: baterija ne dela
     if kind == "charge" and soc_pct < 100:
         missing = (100 - soc_pct) / 100 * capacity_kwh
-        if planned_operation == "charging":                    # iz omrežja: energija bloka enakomerno
+        if planned_operation == "charging" and not solar_only:  # iz omrežja: energija bloka enakomerno
             energy = min(missing, share_hours * power_kw)
             battery = min(power_kw * float(control.get("charge_power_frac", 1.)), energy / hours)
             operation, setpoint = "charging", net_kw + battery
@@ -113,8 +140,10 @@ def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, powe
     return operation, round(min(grid_limit, max(floor, setpoint)), 1)
 
 
-def clamp_schedule(operation, setpoint, control, workday):
+def clamp_schedule(operation, setpoint, control, workday, solar_only=False):
     """Setpoint iz urnika (rezerva) omejen na iste meje kot realtime."""
+    if solar_only and operation == "charging":
+        return "self_consumption", 0.0   # brez prevzema: brez polnjenja iz omrežja
     if setpoint is None:
         return operation, None
     floor = floor_setpoint(control, workday)
@@ -158,6 +187,28 @@ def read_slots(slot_ms):
     return slots if slots and slots[0][0] == slot_ms else []
 
 
+def read_market(slot_ms):
+    """{timestamp_ms: (zaslužek oddaje EUR/MWh, načrtovan prag kW)} iz zadnjega urnega izračuna (telemetrija)."""
+    from client import SELL_PRICE_KEY
+    keys = [SELL_PRICE_KEY, "forecast_grid[kW]"]
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT t.ts, kd.key, coalesce(t.dbl_v, t.long_v) FROM ts_kv t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = ANY(%s) AND t.ts >= %s AND t.ts < %s',
+                (db_device_name(DEVICE_NAME), keys, slot_ms, slot_ms + LOOKAHEAD_HOURS * 3_600_000))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    values = {}
+    for ts, key, value in rows:
+        if value is not None:
+            values.setdefault(int(ts), {})[key] = float(value)
+    return {ts: (item.get(keys[0]), item.get(keys[1])) for ts, item in values.items()}
+
+
 def read_latest(key):
     conn = db_connect(readonly=True)
     try:
@@ -195,21 +246,23 @@ def read_net_load(keys, minutes):
 
 def build_payload():
     import pandas as pd
-    from client import is_slovenian_holiday
+    from client import NORMAL_REGIME, TRADE_SOLAR_REGIME, is_slovenian_holiday, load_regimes, trading_regime
     now_ms = int(time.time() * 1000)
     slot_ms = now_ms // SLOT_MS * SLOT_MS
     settings = device_settings(DEVICE_NAME)
     control = settings.get("control") or {}
     def ok(operation, setpoint, source):
-        print(f"[{source}] {operation} {setpoint}", flush=True)  # vir: realtime / schedule / override
+        print(f"[{source}] {regime} {operation} {setpoint}", flush=True)  # vir: realtime / schedule / override
         return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
                 "power_setpoint[kW]": setpoint, "operation": operation}
+    regime = ""
     override = active_override(control, now_ms)
     if override is not None:
         return ok(*override, "override")
     now = pd.Timestamp(now_ms, unit="ms", tz="UTC").tz_convert(TZ)
-    workday = (now.weekday() < 5 and not is_slovenian_holiday(now.date())
-               and not leave_day(control, now.date()))
+    regime = trading_regime(control, load_regimes(DEVICE_NAME), now.date())
+    workday = now.weekday() < 5 and not is_slovenian_holiday(now.date()) and regime == NORMAL_REGIME
+    solar_only = regime == TRADE_SOLAR_REGIME
     try:
         slots = read_slots(slot_ms)
     except Exception as exc:
@@ -226,15 +279,22 @@ def build_payload():
             capacity = settings.get("capacity_kwh") or read_latest(keys.get("capacity", "HEE_kWh_nazivna"))
             net = read_net_load(control.get("net_load_keys", ["P_prag_kW", "P_HEE_kW"]),
                                 rt.get("avg_minutes", 10))
+            try:
+                market = read_market(slot_ms)
+            except Exception as exc:
+                market = {}
+                print(f"Cene oddaje ni bilo mogoče prebrati ({type(exc).__name__}).", flush=True)
+            if market.get(slot_ms, (None,))[0] is None:
+                print("Cene oddaje za ta interval ni; višek sonca po urniku.", flush=True)
             command = realtime_command(now_ms, slots, soc, capacity, net, control,
-                                       float(settings.get("power_kw", 300)), workday)
+                                       float(settings.get("power_kw", 300)), workday, solar_only, market)
             if command is not None:
                 return ok(*command, "realtime")
             print("Realtime: manjka SOC, kapaciteta ali meritev neto odjema; pošiljam urnik iz baze.", flush=True)
         except Exception as exc:
             print(f"Realtime ni uspel ({type(exc).__name__}: {exc}); pošiljam urnik iz baze.", flush=True)
     _, operation, _, setpoint = slots[0]
-    return ok(*clamp_schedule(operation, setpoint, control, workday), "schedule")
+    return ok(*clamp_schedule(operation, setpoint, control, workday, solar_only), "schedule")
 
 
 def publish(client):

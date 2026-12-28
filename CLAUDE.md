@@ -101,10 +101,17 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - Deplast razlika cen (David/Simon, 28. 12. 2026): omrežje → baterija → omrežje samo, če je BSP prodaje − BSP nakupa ≥ 40 EUR/MWh
   (prodaja 2026) oz. ≥ 71 (2027). `grid_charge_cost_eur_mwh` 26 (samo polnjenje iz omrežja, ne višek sonca) + `sell_fee_periods`
   po datumu prodaje (14 / 45; po 31. 3. 2027 velja zadnji z opozorilom). `request` margin in minimum_profit sta 0, izgube so v 26.
-  `leave` (datumi vključno): oddaja dovoljena tudi med delavniki (urnik in `deplast_service`), poraba = mediana izmerjenega neto
-  odjema v temi (18–7h) zadnjih `leave_load_hours`; po koncu samodejno spet `workday_no_export`.
+  `leave` (datumi vključno): poraba = mediana izmerjenega neto
+  odjema v temi (18–7h) zadnjih `leave_load_hours`. Oddajo določa režim (spodaj).
   `deplast_service`: praznjenje sledi moči trenutne četrture iz urnika (ne povprečju bloka), prodaja samo pri `discharging`,
   polnjenje iz sonca nikoli ne kupuje iz omrežja.
+- Deplast režimi (David, 28. 12. 2026): `navadni` (nič izbrano), `trgovanje_s_prevzemom`, `trgovanje_brez_prevzema` (baterija nikoli iz
+  omrežja: DP `solar_only`, `deplast_service` in `clamp_schedule`). Vir: widget `rezimi_2_deplast` (atribut `device_energy_protocol`); ko je
+  v njem kaj shranjeno, velja widget (dan brez režima = navadni), sicer `control.regime_periods` v devices.json; neznan režim → devices.json
+  + OPOZORILO. `client.trading_regime`. Obdobje v delu "Kolektivni dopust" (`zacasno`) pomeni tudi izmerjeno osnovno porabo, kot `leave`.
+- Oddaja v izgubi (BSP − 14/45 < 0): baterija ne prazni v omrežje; pred takimi urami z viškom sonca ostane prostor = napovedan višek +
+  `solar_reserve_pct_per_hour` (3) % na uro (`prepare_data.solar_energy_limits`, mehka meja `energy_limits` v algo). Servis bere
+  `forecast_sell_price[EUR/MWh]` (telemetrija, samo naprave s `control`) in takrat ves višek shrani, razen prostora za še cenejšo uro.
 - Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem
   izračunu z `next_day`, ki pokrije cel jutrišnji dan, enkrat zapiše `plan_da_battery/grid/solar/consumption[kW]` in
   `plan_da_soc[%]` (ts = ciljni čas, SOC = konec intervala); urni izračuni jih ne prepisujejo (preverba v `ts_kv_latest`).

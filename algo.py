@@ -57,7 +57,8 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
                     consumption_kw, margin, minimum_profit, active=None,
                     manual=None, sell_margin=None, buy_prices=None, peak_penalty=None,
                     charge_grid_limit=None, charge_power_limit=None, early_charge=None, no_export=False,
-                    export_limit=None, sell_fee=0., grid_charge_cost=0.):
+                    export_limit=None, sell_fee=0., grid_charge_cost=0., solar_only=None,
+                    energy_limits=None):
     """DP maximizes horizon result, then minimizes grid exchange and cycling.
 
     States include both bounds and the exact initial energy. Manual setpoints
@@ -79,6 +80,9 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
         lahko tudi seznam po intervalih (npr. 14 do 31. 12. in 45 od 1. 1.).
     grid_charge_cost: stalni strošek [EUR/MWh] samo za polnjenje iz omrežja (ne za višek sonca). Najmanjša
         razlika cen za omrežje → baterija → omrežje je grid_charge_cost + sell_fee (npr. 26 + 14 = 40).
+    solar_only: True po intervalih, kjer se baterija sme polniti samo iz viška sonca (nikoli iz omrežja).
+    energy_limits: največja energija baterije [kWh] ob začetku intervala (rezerva prostora za sonce); None = brez.
+        Mehka meja: preseganje je dražje od vsakega zaslužka v obdobju, a urnik obstaja tudi, če je že presežena.
     """
     started = time.perf_counter()
     def progress(message):
@@ -125,6 +129,14 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
     sell_prices = sell_price(prices, sell_margin, np.array(fees))
     if not math.isfinite(grid_charge_cost) or grid_charge_cost < 0:
         raise ValueError('Invalid grid charge cost.')
+    solar_only = [False] * n if solar_only is None else [bool(v) for v in solar_only]
+    if len(solar_only) != n:
+        raise ValueError('Invalid solar only mask.')
+    limits = [None] * n if energy_limits is None else list(energy_limits)
+    if len(limits) != n or any(v is not None and not math.isfinite(v) for v in limits):
+        raise ValueError('Invalid energy limits.')
+    # EUR/MWh: precej več, kot se da v obdobju zaslužiti z nakupom in prodajo.
+    limit_penalty = 10 * (100. + max(0., float(sell_prices.max())) + max(0., -float(buy.min()))) if n else 0.
     if manual is not None and (len(manual) != n or any(not math.isfinite(float(v)) for v in manual)):
         raise ValueError('Invalid manual setpoints.')
     h = INTERVAL_HOURS
@@ -165,6 +177,10 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
                     # Polnjenje ne sme dvigniti odjema nad mejo; mirovanje/praznjenje je vedno dovoljeno.
                     ok = (battery <= 1e-8) | (grid <= charge_grid_limit + 1e-8)
                     src, dst, battery, grid = src[ok], dst[ok], battery[ok], grid[ok]
+                if solar_only[t]:
+                    # Polnjenje največ z viškom sonca.
+                    ok = battery <= max(solar_kw[t] - consumption_kw[t], 0.) + 1e-8
+                    src, dst, battery, grid = src[ok], dst[ok], battery[ok], grid[ok]
                 if no_export_mask[t]:
                     # Praznjenje sme le do odjema 0; mirovanje in polnjenje sta vedno dovoljena.
                     ok = (battery >= -1e-8) | (grid >= -1e-6)
@@ -195,6 +211,8 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
                 best[selected], best_grid[selected], best_cycle[selected] = score[better], exchanged[better], cycled[better]
                 best_late[selected] = late[better]
                 chosen[selected] = dst[better]
+            if limits[t] is not None:
+                best = best - limit_penalty * np.maximum(states - limits[t], 0.) / 1000
             future, grid_future, cycle_future, late_future = best, best_grid, best_cycle, best_late
             choices.append(chosen)
             processed = n - t

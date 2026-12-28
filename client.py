@@ -117,6 +117,46 @@ def is_leave(regimes, ts, charge_from=22):
     return temporary_regime(regimes or {}, day) == LEAVE_REGIME
 
 
+# Režimi Deplast (widget "rezimi 2 (Deplast)", isti atribut device_energy_protocol).
+NORMAL_REGIME = "navadni"                       # ni izbran noben: med delavniki brez oddaje iz baterije
+TRADE_GRID_REGIME = "trgovanje_s_prevzemom"      # prodaja vse dni, baterija se polni tudi iz omrežja
+TRADE_SOLAR_REGIME = "trgovanje_brez_prevzema"   # enako, a baterija se polni samo iz viška sonca
+TRADE_REGIMES = (TRADE_GRID_REGIME, TRADE_SOLAR_REGIME)
+
+
+def configured_regime(control, target_date):
+    """Režim iz devices.json control "regime_periods" [{"from", "to", "regime"}] (datuma vključno); sicer navadni."""
+    day = target_date.isoformat()
+    for period in control.get("regime_periods") or []:
+        if period["from"] <= day <= period["to"]:
+            if period.get("regime") in (*TRADE_REGIMES, NORMAL_REGIME):
+                return period["regime"]
+            print(f"OPOZORILO: neznan režim {period.get('regime')!r} v devices.json; velja navadni.", flush=True)
+            return NORMAL_REGIME
+    return NORMAL_REGIME
+
+
+def trading_regime(control, regimes, target_date):
+    """Režim Deplast za dan. Ko je v widgetu kaj shranjeno, velja widget (dan brez režima = navadni),
+    sicer devices.json. Neznan režim ali neveljaven atribut → devices.json, z opozorilom v dnevniku."""
+    if not regimes:
+        return configured_regime(control, target_date)
+    problem = None
+    if not isinstance(regimes, dict) or not (isinstance(regimes.get("stalno"), dict)
+                                             or isinstance(regimes.get("zacasno"), list)):
+        problem = "atribut device_energy_protocol nima pričakovane oblike"
+    else:
+        value = regime_for_date(regimes, target_date)
+        if not value:
+            return NORMAL_REGIME
+        if isinstance(value, str) and value in (*TRADE_REGIMES, NORMAL_REGIME):
+            return value
+        problem = f"neznan režim {value!r}"
+    configured = configured_regime(control, target_date)
+    print(f"OPOZORILO [režimi {target_date}]: {problem}; velja devices.json: {configured}.", flush=True)
+    return configured
+
+
 def load_regimes(name):
     """Režimi naprave iz TB atributa; ob izpadu branja zadnji uspešno prebrani (cache/regimes/<naprava>.json).
 
@@ -224,6 +264,9 @@ def to_data_points(data):
     return [{"ts": to_ms(item["timestamp"]), "values": {"schedule_auto": item["value"]}} for item in data]
 
 
+SELL_PRICE_KEY = "forecast_sell_price[EUR/MWh]"   # BSP − strošek oddaje
+
+
 def balance_data_points(balance):
     return [{"ts": to_ms(item['time']), "values": {
         'forecast_solar[kW]': item['solar_kw'],
@@ -234,6 +277,8 @@ def balance_data_points(balance):
         'forecast_result[EUR]': item['result_eur'],
         'forecast_solar_to_battery[kW]': item['solar_to_battery_kw'],
         'forecast_grid_to_battery[kW]': item['grid_to_battery_kw'],
+        # Samo naprave s "control" (Deplast): zaslužek oddaje; deplast_service iz njega vidi oddajo v izgubi.
+        **({SELL_PRICE_KEY: item['sell_price']} if 'sell_price' in item else {}),
     }} for item in balance]
 
 

@@ -64,6 +64,8 @@
       "sell_fee_periods": [{"from": "2026-01-01", "to": "2026-12-31", "fee": 14},
                            {"from": "2027-01-01", "to": "2027-03-31", "fee": 45}],
       "grid_charge_cost_eur_mwh": 26,
+      "regime_periods": [{"from": "2026-12-28", "to": "2027-01-10", "regime": "trgovanje_s_prevzemom"}],
+      "solar_reserve_pct_per_hour": 3,
       "leave": [{"from": "2026-12-28", "to": "2027-01-10"}], "leave_load_hours": 24,
       "charge_grid_limit_kw": 165, "charge_power_frac": 0.6, "min_soc_pct": 5,
       "net_load_keys": ["P_prag_kW", "P_HEE_kW"],

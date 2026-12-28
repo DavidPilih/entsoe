@@ -32,16 +32,61 @@ def fixed_buy_prices(timestamps, fixed):
                   else fixed['low']) for ts in timestamps]
 
 
-def control_limits(timestamps, control):
+def control_regimes(unique_id, timestamps, control):
+    """(režim po intervalih, ali je dan dopust po intervalih) – widget Režimi, rezerva devices.json."""
+    from client import load_regimes, temporary_regime, trading_regime  # tu, da ni krožnega uvoza
+    regimes = load_regimes(unique_id) if unique_id else {}
+    days = {ts.date() for ts in timestamps}
+    regime = {day: trading_regime(control, regimes, day) for day in sorted(days)}
+    # Obdobje iz dela widgeta "Kolektivni dopust" pomeni zaprt objekt, enako kot control "leave".
+    leave = {day: leave_day(control, day) or temporary_regime(regimes, day) is not None for day in days}
+    return [regime[ts.date()] for ts in timestamps], [leave[ts.date()] for ts in timestamps]
+
+
+def solar_energy_limits(timestamps, sell_prices, solar_kw, loads, active, capacity, energy, min_energy,
+                        max_energy, reserve_pct):
+    """Največja energija baterije [kWh] ob začetku intervala, da ostane prostor za sonce, ko je oddaja v izgubi.
+
+    Za vsak interval z zaslužkom oddaje < 0 in napovedanim viškom sonca: prostor = napovedan višek vseh takih
+    intervalov do konca dneva + reserve_pct % kapacitete za vsako tako uro. Drugje None (ni omejitve).
+    Če je izračun že znotraj teh ur, energije, ki je v bateriji, in napovedanega sonca ne štejemo kot prekoračitev.
+    """
+    limits = [None] * len(timestamps)
+    hours = 0.25
+    surplus = [max(0., s - l) for s, l in zip(solar_kw, loads)]
+    windows = {}
+    for i, ts in enumerate(timestamps):
+        if active[i] and sell_prices[i] < 0 and surplus[i] > 0:
+            windows.setdefault(ts.date(), []).append(i)
+    first = next((i for i, a in enumerate(active) if a), None)
+    for window in windows.values():
+        room = 0.
+        for i in reversed(window):
+            room += surplus[i] * hours + reserve_pct / 100 * capacity * hours
+            limits[i] = max(min_energy, max_energy - room)
+        if window[0] == first:
+            reached = energy
+            for i in window:
+                limits[i] = max(limits[i], min(max_energy, reached))
+                reached += surplus[i] * hours
+    return limits
+
+
+def control_limits(timestamps, control, regimes=None):
     """Deplast-način (devices.json "control", spot cene): (no_export po intervalih, export_limit, sell_fee).
 
     workday_no_export: med delavniki zero export, ob vikendih in praznikih nakup/prodaja
-    z oddajo na pragu največ export_limit_kw (npr. 175). Med dopustom (control "leave") je oddaja dovoljena
-    vsak dan. sell_fee: seznam stroškov oddaje po intervalih (sell_fees).
+    z oddajo na pragu največ export_limit_kw (npr. 175). V režimih trgovanja je oddaja dovoljena vsak dan.
+    regimes: režim po intervalih (control_regimes); None = samo devices.json "regime_periods".
+    sell_fee: seznam stroškov oddaje po intervalih (sell_fees).
     """
     if not control:
         return False, None, 0.
-    no_export = ([in_workday_window(ts, 0, 24) and not leave_day(control, ts.date()) for ts in timestamps]
+    from client import NORMAL_REGIME, configured_regime  # tu, da ni krožnega uvoza
+    if regimes is None:
+        regimes = [configured_regime(control, ts.date()) for ts in timestamps]
+    no_export = ([in_workday_window(ts, 0, 24) and regime == NORMAL_REGIME
+                  for ts, regime in zip(timestamps, regimes)]
                  if control.get('workday_no_export') else bool(control.get('no_export', False)))
     limit = control.get('export_limit_kw')
     return no_export, None if limit is None else float(limit), sell_fees(timestamps, control)
@@ -101,9 +146,11 @@ def fetch_leave_net(unique_id, control, start):
             for hour, v in sorted(hours.items()) if len(v) == len(keys)]
 
 
-def replace_leave_load(unique_id, timestamps, active, loads, control, progress):
+def replace_leave_load(unique_id, timestamps, active, loads, control, progress, leave_days=None):
     """V intervalih dopusta napoved porabe (povprečje delovnih dni) zamenja z izmerjeno osnovno porabo."""
-    leave = [is_active and leave_day(control, ts.date()) for ts, is_active in zip(timestamps, active)]
+    if leave_days is None:
+        leave_days = [leave_day(control, ts.date()) for ts in timestamps]
+    leave = [is_active and is_leave for is_active, is_leave in zip(active, leave_days)]
     if not any(leave):
         return loads
     start = pd.Timestamp(timestamps[active.index(True)], tz='Europe/Ljubljana')
@@ -115,7 +162,7 @@ def replace_leave_load(unique_id, timestamps, active, loads, control, progress):
     if base is None:
         progress("Dopust: premalo meritev porabe; uporabim napoved.")
         return loads
-    progress(f"Dopust: oddaja dovoljena, namesto napovedi uporabim izmerjeno osnovno porabo {base:.1f} kW.")
+    progress(f"Dopust: namesto napovedi uporabim izmerjeno osnovno porabo {base:.1f} kW.")
     return [base if is_leave else load for load, is_leave in zip(loads, leave)]
 
 
@@ -488,8 +535,11 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         if replaced is not loads:  # izpis samo, ko je bila izmerjena poraba res uporabljena
             progress(f"Ponoči uporabim izmerjeno porabo zadnje ure: {measured:.1f} kW.")
         loads = replaced
-    if not fixed and settings.get('control') and use_consumption:
-        loads = replace_leave_load(unique_id, timestamps, trade_mask, loads, settings['control'], progress)
+    # Deplast (devices.json "control"): režim po dnevih (widget Režimi ali devices.json).
+    control = None if fixed else settings.get('control')
+    regimes, leave_days = control_regimes(unique_id, timestamps, control) if control else (None, None)
+    if control and use_consumption:
+        loads = replace_leave_load(unique_id, timestamps, trade_mask, loads, control, progress, leave_days)
     load_factor = float(fixed.get('load_factor', 1.)) if fixed else 1.
     if fixed and use_consumption:
         # load_factor (devices.json fixed_marsi): napoved porabe čez dan (high_from–peak_to) × faktor.
@@ -533,10 +583,10 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     early = early_charge_mask(timestamps, fixed) if fixed else None
     no_export = bool(fixed.get('no_export')) if fixed else False
     # Deplast (devices.json "control"): spot cene, zero export med delavniki, meja oddaje ob vikendih.
-    control = None if fixed else settings.get('control')
+    solar_only = energy_limits = sell_prices = None
     export_limit, sell_fee, grid_charge_cost = None, 0., 0.
     if control:
-        no_export, export_limit, sell_fee = control_limits(timestamps, control)
+        no_export, export_limit, sell_fee = control_limits(timestamps, control, regimes)
         if control.get('charge_grid_limit_kw') is not None:
             charge_limit = float(control['charge_grid_limit_kw'])
         if control.get('charge_power_frac') is not None:
@@ -545,6 +595,21 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         progress(f"Režim control: zero export med delavniki={bool(control.get('workday_no_export'))}, "
                  f"meja oddaje {export_limit} kW, oddaja = BSP − {'/'.join(f'{fee:g}' for fee in sorted(set(sell_fee)))} EUR/MWh, "
                  f"polnjenje iz omrežja + {grid_charge_cost:g} EUR/MWh.")
+        from client import TRADE_SOLAR_REGIME
+        progress("Režim po dnevih: " + ", ".join(
+            f"{day:%d.%m.} {regime}" for day, regime in dict(zip([ts.date() for ts in timestamps], regimes)).items()) + ".")
+        solar_only = [regime == TRADE_SOLAR_REGIME for regime in regimes]
+        sell_prices = [price - fee for price, fee in zip(prices_all, sell_fee)]
+        # Ko je oddaja v izgubi: baterija ne prazni v omrežje, pred takimi sončnimi urami pusti prostor.
+        blocked = no_export if isinstance(no_export, list) else [no_export] * len(timestamps)
+        no_export = [stop or sell < 0 for stop, sell in zip(blocked, sell_prices)]
+        reserve = float(control.get('solar_reserve_pct_per_hour', 0.))
+        energy_limits = solar_energy_limits(timestamps, sell_prices, solar_kw, loads, trade_mask, capacity,
+                                            soc * capacity, min_soc * capacity, max_soc * capacity, reserve)
+        if any(limit is not None for limit in energy_limits):
+            index = next(i for i, limit in enumerate(energy_limits) if limit is not None)
+            progress(f"Oddaja v izgubi ob soncu od {timestamps[index]:%d.%m. %H:%M}: baterija naj ima takrat največ "
+                     f"{energy_limits[index] / capacity * 100:.0f} % (višek sonca + {reserve:g} % na uro).")
     trade_data = [{"time": ts.isoformat(), "price": price} for ts, price in combined]
     if fixed and fixed.get('algo') == 'marsi' and manual is None:
         # Enostaven algoritem (algo_marsi.py): ponoči polni, 6–14 prazni z ravnim odjemom.
@@ -564,10 +629,14 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
                                  peak_penalty=peak, charge_grid_limit=charge_limit,
                                  charge_power_limit=charge_power_limit, early_charge=early,
                                  no_export=no_export, export_limit=export_limit, sell_fee=sell_fee,
-                                 grid_charge_cost=grid_charge_cost)
+                                 grid_charge_cost=grid_charge_cost, solar_only=solar_only,
+                                 energy_limits=energy_limits)
     progress("Optimizacija baterije končana.")
     for order, percent in zip(orders, sun_percent):
         order['sun_percent'] = percent
+    if sell_prices:
+        for order, sell in zip(orders, sell_prices):
+            order['sell_price'] = float(sell)   # za deplast_service: < 0 pomeni oddajo v izgubi
 
     # Marsigroup (fixed_marsi): prazna → self_consumption 0, mirovanje → idle_setpoint_kw namesto None.
     empty_soc = min_soc if fixed and fixed.get('empty_zero_setpoint') else None
