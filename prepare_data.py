@@ -8,7 +8,8 @@ import time
 from filelock import FileLock
 import os
 import math
-from config import db_connect, device_settings, fetch_device_id, price_cache_path, to_ms
+from config import (db_connect, device_settings, fetch_device_id, leave_day, measure_device_name,
+                    price_cache_path, to_ms)
 
 from graph import graph_plot
 from algo import optimize_energy
@@ -35,14 +36,87 @@ def control_limits(timestamps, control):
     """Deplast-način (devices.json "control", spot cene): (no_export po intervalih, export_limit, sell_fee).
 
     workday_no_export: med delavniki zero export, ob vikendih in praznikih nakup/prodaja
-    z oddajo na pragu največ export_limit_kw (npr. 175). sell_fee_eur_mwh: BSP − strošek (14).
+    z oddajo na pragu največ export_limit_kw (npr. 175). Med dopustom (control "leave") je oddaja dovoljena
+    vsak dan. sell_fee: seznam stroškov oddaje po intervalih (sell_fees).
     """
     if not control:
         return False, None, 0.
-    no_export = ([in_workday_window(ts, 0, 24) for ts in timestamps]
+    no_export = ([in_workday_window(ts, 0, 24) and not leave_day(control, ts.date()) for ts in timestamps]
                  if control.get('workday_no_export') else bool(control.get('no_export', False)))
     limit = control.get('export_limit_kw')
-    return no_export, None if limit is None else float(limit), float(control.get('sell_fee_eur_mwh', 0.))
+    return no_export, None if limit is None else float(limit), sell_fees(timestamps, control)
+
+
+def sell_fees(timestamps, control):
+    """Strošek oddaje [EUR/MWh] za vsak interval po njegovem datumu.
+
+    control "sell_fee_periods": [{"from", "to", "fee"}] (datuma vključno, urejeno po času). Brez obdobij velja
+    sell_fee_eur_mwh. Za datum po koncu zadnjega obdobja velja zadnji znani strošek, z opozorilom v dnevniku."""
+    default = float(control.get('sell_fee_eur_mwh', 0.))
+    periods = control.get('sell_fee_periods') or []
+    fees, expired = [], set()
+    for ts in timestamps:
+        day = ts.date().isoformat()
+        started = [p for p in periods if p.get('from', '') <= day]
+        if started and day > started[-1].get('to', '9999'):
+            expired.add(day)
+        fees.append(float(started[-1]['fee']) if started else default)
+    if expired:
+        print(f"OPOZORILO: za {min(expired)} ni cene oddaje (sell_fee_periods v devices.json); "
+              f"uporabljam zadnjo znano: BSP − {fees[-1]:g} EUR/MWh.", flush=True)
+    return fees
+
+
+# Ure brez sonca (pozimi): takrat je neto odjem = poraba objekta.
+DARK_HOURS = (*range(18, 24), *range(0, 7))
+
+
+def leave_base_load(hourly_net):
+    """Poraba objekta med dopustom [kW] = mediana urnih povprečij neto odjema v temi.
+
+    hourly_net: [(lokalna ura, neto odjem kW)]. None, če je manj kot 6 temnih ur meritev."""
+    dark = [net for hour, net in hourly_net if hour in DARK_HOURS]
+    return max(0., float(pd.Series(dark).median())) if len(dark) >= 6 else None
+
+
+def fetch_leave_net(unique_id, control, start):
+    """Urna povprečja neto odjema (P_prag + P_HEE) zadnjih leave_load_hours (24) pred start: [(ura, kW)]."""
+    keys = control.get('net_load_keys', ['P_prag_kW', 'P_HEE_kW'])
+    begin = start - pd.Timedelta(hours=float(control.get('leave_load_hours', 24)))
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '60s'")
+            cur.execute('SELECT floor(t.ts / 3600000), kd.key, avg(coalesce(t.dbl_v, t.long_v)) FROM ts_kv t '
+                        'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                        'WHERE d.name = %s AND kd.key = ANY(%s) AND t.ts >= %s AND t.ts < %s GROUP BY 1, 2',
+                        (measure_device_name(unique_id), list(keys), to_ms(begin), to_ms(start)))
+            hours = {}
+            for hour, key, value in cur.fetchall():
+                if value is not None:
+                    hours.setdefault(int(hour), {})[key] = float(value)
+    finally:
+        conn.close()
+    return [(pd.Timestamp(hour * 3_600_000, unit='ms', tz='UTC').tz_convert('Europe/Ljubljana').hour, sum(v.values()))
+            for hour, v in sorted(hours.items()) if len(v) == len(keys)]
+
+
+def replace_leave_load(unique_id, timestamps, active, loads, control, progress):
+    """V intervalih dopusta napoved porabe (povprečje delovnih dni) zamenja z izmerjeno osnovno porabo."""
+    leave = [is_active and leave_day(control, ts.date()) for ts, is_active in zip(timestamps, active)]
+    if not any(leave):
+        return loads
+    start = pd.Timestamp(timestamps[active.index(True)], tz='Europe/Ljubljana')
+    try:
+        base = leave_base_load(fetch_leave_net(unique_id, control, start))
+    except Exception as exc:
+        progress(f"Dopust: meritev porabe ni bilo mogoče prebrati ({type(exc).__name__}); uporabim napoved.")
+        return loads
+    if base is None:
+        progress("Dopust: premalo meritev porabe; uporabim napoved.")
+        return loads
+    progress(f"Dopust: oddaja dovoljena, namesto napovedi uporabim izmerjeno osnovno porabo {base:.1f} kW.")
+    return [base if is_leave else load for load, is_leave in zip(loads, leave)]
 
 
 def peak_penalties(timestamps, fixed):
@@ -414,6 +488,8 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         if replaced is not loads:  # izpis samo, ko je bila izmerjena poraba res uporabljena
             progress(f"Ponoči uporabim izmerjeno porabo zadnje ure: {measured:.1f} kW.")
         loads = replaced
+    if not fixed and settings.get('control') and use_consumption:
+        loads = replace_leave_load(unique_id, timestamps, trade_mask, loads, settings['control'], progress)
     load_factor = float(fixed.get('load_factor', 1.)) if fixed else 1.
     if fixed and use_consumption:
         # load_factor (devices.json fixed_marsi): napoved porabe čez dan (high_from–peak_to) × faktor.
@@ -458,15 +534,17 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     no_export = bool(fixed.get('no_export')) if fixed else False
     # Deplast (devices.json "control"): spot cene, zero export med delavniki, meja oddaje ob vikendih.
     control = None if fixed else settings.get('control')
-    export_limit, sell_fee = None, 0.
+    export_limit, sell_fee, grid_charge_cost = None, 0., 0.
     if control:
         no_export, export_limit, sell_fee = control_limits(timestamps, control)
         if control.get('charge_grid_limit_kw') is not None:
             charge_limit = float(control['charge_grid_limit_kw'])
         if control.get('charge_power_frac') is not None:
             charge_power_limit = float(control['charge_power_frac']) * power
+        grid_charge_cost = float(control.get('grid_charge_cost_eur_mwh', 0.))
         progress(f"Režim control: zero export med delavniki={bool(control.get('workday_no_export'))}, "
-                 f"meja oddaje {export_limit} kW, oddaja = BSP − {sell_fee} EUR/MWh.")
+                 f"meja oddaje {export_limit} kW, oddaja = BSP − {'/'.join(f'{fee:g}' for fee in sorted(set(sell_fee)))} EUR/MWh, "
+                 f"polnjenje iz omrežja + {grid_charge_cost:g} EUR/MWh.")
     trade_data = [{"time": ts.isoformat(), "price": price} for ts, price in combined]
     if fixed and fixed.get('algo') == 'marsi' and manual is None:
         # Enostaven algoritem (algo_marsi.py): ponoči polni, 6–14 prazni z ravnim odjemom.
@@ -485,7 +563,8 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
                                  manual=manual, sell_margin=sell_margin, buy_prices=buy_prices,
                                  peak_penalty=peak, charge_grid_limit=charge_limit,
                                  charge_power_limit=charge_power_limit, early_charge=early,
-                                 no_export=no_export, export_limit=export_limit, sell_fee=sell_fee)
+                                 no_export=no_export, export_limit=export_limit, sell_fee=sell_fee,
+                                 grid_charge_cost=grid_charge_cost)
     progress("Optimizacija baterije končana.")
     for order, percent in zip(orders, sun_percent):
         order['sun_percent'] = percent

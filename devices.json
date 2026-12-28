@@ -55,12 +55,16 @@
   "Deplast": {
     "db_name": "Weintek-Deplast",
     "sell_margin": 0,
-    "request": {"use_sun_data": true, "minimum_profit": 15},
+    "request": {"use_sun_data": true, "minimum_profit": 0, "margin": 0},
     "solar": {"device": "Deplast", "rated_power": "P_nazivna_SE_kW"},
     "solar_factor": 0.7,
     "plan_day_ahead": true,
     "control": {
       "workday_no_export": true, "export_limit_kw": 175, "sell_fee_eur_mwh": 14,
+      "sell_fee_periods": [{"from": "2026-01-01", "to": "2026-12-31", "fee": 14},
+                           {"from": "2027-01-01", "to": "2027-03-31", "fee": 45}],
+      "grid_charge_cost_eur_mwh": 26,
+      "leave": [{"from": "2026-12-28", "to": "2027-01-10"}], "leave_load_hours": 24,
       "charge_grid_limit_kw": 165, "charge_power_frac": 0.6, "min_soc_pct": 5,
       "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
       "realtime": {"enabled": true, "interval_min": 2, "avg_minutes": 10},

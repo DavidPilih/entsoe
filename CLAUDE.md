@@ -90,12 +90,21 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   devices.json `control` (NE `fixed_marsi`, ta vklopi fiksne cene). Pogodba ECE: oddaja = BSP − 14 EUR/MWh
   (`sell_fee_eur_mwh`, `sell_margin` 0). `workday_no_export`: med delavniki zero export (DP `no_export` po intervalih),
   ob vikendih/praznikih nakup/prodaja z oddajo na pragu ≤ `export_limit_kw` (175, soglasje 185).
-  Meritev sonca (`P_SE_kW`) ne deluje → `request.use_sun_data` false (devices.json "request" = privzete vrednosti
-  zahtevka v `client.parse_request`), napoved porabe = neto odjem `P_prag_kW + P_HEE_kW` (`consumption2.py`, brez sonca).
+  Meritev sonca (`P_SE_kW`) ne deluje → napoved porabe = neto (`P_prag_kW + P_HEE_kW`) + ocena sonca iz Open-Meteo
+  (`consumption2.estimated_solar`, 184 kW × `solar_factor` 0.7) = bruto; urnik (`request.use_sun_data` true) odšteje isto oceno,
+  zato je sonce šteto enkrat. `use_sun_data` in `ESTIMATE_SOLAR` se morata spreminjati skupaj. "request" = privzete vrednosti
+  zahtevka v `client.parse_request`.
   `deplast_service.py`: realtime vsake 2 min (ločen program, Marsigroup ga ne uporablja): blok iz urnika
   (polnjenje/praznjenje/mirovanje, `auto`), moč = energija bloka (omejena s SOC) / čas do konca bloka, neto
   = povprečje `P_prag_kW + P_HEE_kW` 10 min; setpoint na `no_params/res/Deplast`. `control.dry_run` = samo izpis.
   `override` kot pri Marsigroup. Testi: `test_deplast.py`.
+- Deplast razlika cen (David/Simon, 28. 12. 2026): omrežje → baterija → omrežje samo, če je BSP prodaje − BSP nakupa ≥ 40 EUR/MWh
+  (prodaja 2026) oz. ≥ 71 (2027). `grid_charge_cost_eur_mwh` 26 (samo polnjenje iz omrežja, ne višek sonca) + `sell_fee_periods`
+  po datumu prodaje (14 / 45; po 31. 3. 2027 velja zadnji z opozorilom). `request` margin in minimum_profit sta 0, izgube so v 26.
+  `leave` (datumi vključno): oddaja dovoljena tudi med delavniki (urnik in `deplast_service`), poraba = mediana izmerjenega neto
+  odjema v temi (18–7h) zadnjih `leave_load_hours`; po koncu samodejno spet `workday_no_export`.
+  `deplast_service`: praznjenje sledi moči trenutne četrture iz urnika (ne povprečju bloka), prodaja samo pri `discharging`,
+  polnjenje iz sonca nikoli ne kupuje iz omrežja.
 - Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem
   izračunu z `next_day`, ki pokrije cel jutrišnji dan, enkrat zapiše `plan_da_battery/grid/solar/consumption[kW]` in
   `plan_da_soc[%]` (ts = ciljni čas, SOC = konec intervala); urni izračuni jih ne prepisujejo (preverba v `ts_kv_latest`).

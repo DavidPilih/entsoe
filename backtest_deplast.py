@@ -72,11 +72,11 @@ def execute(plan_kw, net_kw, soc, capacity, power, workday_mask, control):
 
 
 def cost_eur(grid_kw, prices, sell_fee):
-    """Strošek [EUR]: nakup BSP × (1 + margin), prodaja BSP − sell_fee."""
+    """Strošek [EUR]: nakup BSP × (1 + margin), prodaja BSP − sell_fee (seznam po intervalih)."""
     total = 0.
-    for grid, price in zip(grid_kw, prices):
+    for grid, price, fee in zip(grid_kw, prices, sell_fee):
         buy = price * (1 + MARGIN)
-        total += (buy * max(grid, 0.) - sell_price(price, 0., sell_fee) * max(-grid, 0.)) * H / 1000
+        total += (buy * max(grid, 0.) - sell_price(price, 0., fee) * max(-grid, 0.)) * H / 1000
     return total
 
 

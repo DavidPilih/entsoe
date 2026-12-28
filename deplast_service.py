@@ -7,11 +7,13 @@ Ločen program, Marsigroup ne uporablja. Vsake realtime.interval_min (2) minute:
 3) izračuna setpoint na pragu in ga pošlje na no_params/res/Deplast (enak format kot Marsigroup).
 
 Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime pa KOLIKO:
-- praznjenje: P = načrtovana energija bloka (omejena z dejanskim SOC) / čas do konca bloka,
-  setpoint = neto − P; med delavniki nikoli pod 0 (zero export), ob vikendih ne pod −export_limit_kw (175),
-- polnjenje: P = manjkajoča energija bloka / čas do konca bloka, setpoint = neto + P ≤ charge_grid_limit_kw,
+- praznjenje: P = moč trenutne četrture iz urnika (najdražje ure), omejena z dejanskim SOC,
+  setpoint = neto − P; prodaja samo, kjer jo urnik načrtuje, sicer pokriva porabo; med delavniki nikoli pod 0 (zero export), ob vikendih ne pod −export_limit_kw (175),
+- polnjenje iz omrežja: P = manjkajoča energija bloka / čas do konca bloka, setpoint = neto + P ≤ charge_grid_limit_kw;
+  polnjenje iz sonca nikoli ne kupuje iz omrežja,
 - mirovanje: setpoint = neto (baterija ne dela), a najmanj 0 med delavniki (presežek sonca gre v baterijo)
   oziroma −export_limit_kw ob vikendih,
+- dopust (control "leave"): velja kot vikend, oddaja je dovoljena tudi med delavniki,
 - prazna baterija (SOC ≤ min) in ne polni: self_consumption 0.
 Če realtime ne uspe (ni meritev), pošlje setpoint iz urnika, omejen z istimi mejami.
 
@@ -23,7 +25,7 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name
+from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, leave_day, measure_device_name
 
 DEVICE_NAME = "Deplast"
 TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{DEVICE_NAME}"
@@ -87,21 +89,28 @@ def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, powe
     min_soc = float(control.get("min_soc_pct", MIN_SOC_PERCENT))
     kind, end_ms, share_hours = current_block(slots, now_ms)
     hours = max((end_ms - now_ms) / 3_600_000, 1 / 30)  # najmanj 2 min
-    if kind == "charge":
+    _, planned_operation, auto, _ = slots[0]
+    planned = abs(auto or 0.) * power_kw                       # moč baterije v tej četrturi po urniku
+    slot_hours = max((slots[0][0] + SLOT_MS - now_ms) / 3_600_000, 1 / 30)
+    operation, setpoint = "self_consumption", net_kw           # mirovanje: baterija ne dela
+    if kind == "charge" and soc_pct < 100:
         missing = (100 - soc_pct) / 100 * capacity_kwh
-        if missing >= 1:
+        if planned_operation == "charging":                    # iz omrežja: energija bloka enakomerno
             energy = min(missing, share_hours * power_kw)
             battery = min(power_kw * float(control.get("charge_power_frac", 1.)), energy / hours)
-            return "charging", round(max(floor, min(grid_limit, net_kw + battery)), 1)
-        kind = "idle"  # polna
-    if soc_pct <= min_soc:
+            operation, setpoint = "charging", net_kw + battery
+        else:                                                  # samo iz viška sonca, brez nakupa iz omrežja
+            setpoint = min(max(net_kw, 0.), net_kw + min(planned, missing / slot_hours))
+    elif soc_pct <= min_soc:
         return "self_consumption", 0.0
-    if kind == "discharge":
+    elif kind == "discharge":
         available = (soc_pct - min_soc) / 100 * capacity_kwh
-        battery = min(power_kw, min(available, share_hours * power_kw) / hours)
-        setpoint = min(grid_limit, max(floor, net_kw - battery))  # odjem nikoli nad mejo (175)
-        return ("discharging" if setpoint < 0 else "self_consumption"), round(setpoint, 1)
-    return "self_consumption", round(min(grid_limit, max(floor, net_kw)), 1)
+        battery = min(planned, available / slot_hours)
+        if planned_operation == "discharging":                 # načrtovana prodaja
+            setpoint = max(floor, net_kw - battery)
+            return ("discharging" if setpoint < 0 else "self_consumption"), round(min(grid_limit, setpoint), 1)
+        setpoint = max(min(net_kw, 0.), net_kw - battery)      # samo za lastno porabo, brez prodaje
+    return operation, round(min(grid_limit, max(floor, setpoint)), 1)
 
 
 def clamp_schedule(operation, setpoint, control, workday):
@@ -199,7 +208,8 @@ def build_payload():
     if override is not None:
         return ok(*override, "override")
     now = pd.Timestamp(now_ms, unit="ms", tz="UTC").tz_convert(TZ)
-    workday = now.weekday() < 5 and not is_slovenian_holiday(now.date())
+    workday = (now.weekday() < 5 and not is_slovenian_holiday(now.date())
+               and not leave_day(control, now.date()))
     try:
         slots = read_slots(slot_ms)
     except Exception as exc:

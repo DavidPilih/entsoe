@@ -22,7 +22,8 @@ def sell_price(price, sell_margin, sell_fee=0.):
 
 
 def interval_balance(time, price, solar_kw, consumption_kw, battery_kw, soc,
-                     capacity, power, margin, minimum_profit, sell_margin, buy_price=None, sell_fee=0.):
+                     capacity, power, margin, minimum_profit, sell_margin, buy_price=None, sell_fee=0.,
+                     grid_charge_cost=0.):
     # buy_price: fiksna nakupna cena [EUR/MWh] (npr. fixed_marsi); None = price × (1 + margin).
     buy_price = price * (1 + margin) if buy_price is None else buy_price
     h = INTERVAL_HOURS
@@ -30,9 +31,12 @@ def interval_balance(time, price, solar_kw, consumption_kw, battery_kw, soc,
     grid = consumption_kw + battery_kw - solar_kw
     imported, exported = max(0., grid), max(0., -grid)
     energy_delta = battery_kw * h
+    # Polnjenje iz omrežja = polnjenje, ki presega višek sonca (sonce − poraba).
+    grid_charge = max(0., charge - max(0., solar_kw - consumption_kw))
     # Preserve the previous proportional charge penalty; prices are EUR/MWh.
     result_eur = (sell_price(price, sell_margin, sell_fee) * exported -
-                  buy_price * imported - minimum_profit * charge) * h / 1000
+                  buy_price * imported - minimum_profit * charge -
+                  grid_charge_cost * grid_charge) * h / 1000
     return dict(time=time, price=float(price), buy_price=float(buy_price),
                 order='buy' if battery_kw > 1e-9 else 'sell' if battery_kw < -1e-9 else 'hold',
                 energy_fraction=float(abs(battery_kw) / power),
@@ -41,7 +45,7 @@ def interval_balance(time, price, solar_kw, consumption_kw, battery_kw, soc,
                 grid_import_kw=imported, grid_export_kw=exported,
                 solar_to_load_kw=min(solar_kw, consumption_kw),
                 solar_to_battery_kw=min(max(0., solar_kw - consumption_kw), charge),
-                grid_to_battery_kw=max(0., charge - max(0., solar_kw - consumption_kw)),
+                grid_to_battery_kw=grid_charge,
                 consumption_kwh=consumption_kw * h,
                 battery_consumption_kwh=min(discharge, max(0., consumption_kw - solar_kw)) * h,
                 grid_consumption_kwh=min(imported, max(0., consumption_kw - solar_kw)) * h,
@@ -53,7 +57,7 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
                     consumption_kw, margin, minimum_profit, active=None,
                     manual=None, sell_margin=None, buy_prices=None, peak_penalty=None,
                     charge_grid_limit=None, charge_power_limit=None, early_charge=None, no_export=False,
-                    export_limit=None, sell_fee=0.):
+                    export_limit=None, sell_fee=0., grid_charge_cost=0.):
     """DP maximizes horizon result, then minimizes grid exchange and cycling.
 
     States include both bounds and the exact initial energy. Manual setpoints
@@ -71,7 +75,10 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
         porabe − sonce). Oddaja presežka sonca ostane dovoljena (se je ne da preprečiti).
         Lahko je tudi seznam po intervalih (npr. Deplast: True med delavniki, False ob vikendih).
     export_limit: največja oddaja na pragu [kW] (npr. 175), ko baterija prazni; None = brez meje.
-    sell_fee: fiksni strošek oddaje [EUR/MWh], odšteje se od odkupne cene (npr. 14).
+    sell_fee: fiksni strošek oddaje [EUR/MWh], odšteje se od odkupne cene (npr. 14);
+        lahko tudi seznam po intervalih (npr. 14 do 31. 12. in 45 od 1. 1.).
+    grid_charge_cost: stalni strošek [EUR/MWh] samo za polnjenje iz omrežja (ne za višek sonca). Najmanjša
+        razlika cen za omrežje → baterija → omrežje je grid_charge_cost + sell_fee (npr. 26 + 14 = 40).
     """
     started = time.perf_counter()
     def progress(message):
@@ -91,7 +98,6 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
     prices = np.array([float(item['price']) for item in data])
     if not np.isfinite(prices).all():
         raise ValueError('Invalid prices.')
-    sell_prices = sell_price(prices, sell_margin, sell_fee)
     if buy_prices is None:
         buy = prices * (1 + margin)
     else:
@@ -113,8 +119,12 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
         raise ValueError('Invalid no_export mask.')
     if export_limit is not None and (not math.isfinite(export_limit) or export_limit < 0):
         raise ValueError('Invalid export limit.')
-    if not math.isfinite(sell_fee):
+    fees = [float(sell_fee)] * n if isinstance(sell_fee, (int, float)) else [float(v) for v in sell_fee]
+    if len(fees) != n or not all(math.isfinite(v) for v in fees):
         raise ValueError('Invalid sell fee.')
+    sell_prices = sell_price(prices, sell_margin, np.array(fees))
+    if not math.isfinite(grid_charge_cost) or grid_charge_cost < 0:
+        raise ValueError('Invalid grid charge cost.')
     if manual is not None and (len(manual) != n or any(not math.isfinite(float(v)) for v in manual)):
         raise ValueError('Invalid manual setpoints.')
     h = INTERVAL_HOURS
@@ -166,6 +176,9 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
                 reward = (sell_prices[t] * np.maximum(-grid, 0) -
                           buy[t] * np.maximum(grid, 0) -
                           minimum_profit * np.maximum(battery, 0)) * h / 1000
+                if grid_charge_cost:
+                    surplus = max(solar_kw[t] - consumption_kw[t], 0.)
+                    reward -= grid_charge_cost * np.maximum(np.maximum(battery, 0) - surplus, 0) * h / 1000
                 reward -= peak[t] * np.maximum(grid, 0) ** 2 * h
                 score = future[dst] + reward
                 exchanged = grid_future[dst] + np.abs(grid) * h
@@ -204,7 +217,7 @@ def optimize_energy(data, capacity, power, soc, min_soc, max_soc, solar_kw,
             index = nxt
         row = interval_balance(item['time'], prices[t], solar_kw[t], consumption_kw[t], battery,
                                energy / capacity, capacity, power, margin, minimum_profit, sell_margin,
-                               None if buy_prices is None else buy[t], sell_fee)
+                               None if buy_prices is None else buy[t], fees[t], grid_charge_cost)
         energy = min(high, max(low, row['soc'] * capacity))
         row['soc'] = energy / capacity
         orders.append(row)

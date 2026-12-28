@@ -37,6 +37,14 @@ def device_settings(name):
     return load_devices().get(name, {})
 
 
+def leave_day(control, day):
+    """Ali je datum v dopustu: devices.json control "leave" = [{"from": "2026-12-28", "to": "2027-01-10"}] (oba vključno).
+
+    Med dopustom je oddaja dovoljena tudi ob delavnikih (workday_no_export ne velja), po "to" samodejno spet velja."""
+    key = day.isoformat()[:10]
+    return any(item["from"] <= key <= item["to"] for item in (control or {}).get("leave") or [])
+
+
 def db_connect(readonly=False, **options):
     """Odpre povezavo na ThingsBoard bazo; uporabnik in geslo sta v .env."""
     username = os.getenv("USER_DB")
