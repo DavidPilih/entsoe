@@ -95,7 +95,7 @@
       "export_min_price_eur_mwh": 250,
       "sell_fee_eur_mwh": 0,
       "grid_charge_cost_eur_mwh": 26,
-      "regime_periods": [{"from": "2026-12-28", "to": "2099-12-31", "regime": "trgovanje_s_prevzemom"}],
+      "regime_periods": [{"from": "2026-12-28", "to": "2099-12-31", "regime": "trgovanje_brez_prevzema"}],
       "solar_reserve_pct_per_hour": 3,
       "charge_power_frac": 0.6, "min_soc_pct": 5,
       "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
