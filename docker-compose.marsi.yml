@@ -27,7 +27,7 @@ services:
       - ./devices.json:/app/devices.json:ro
     stop_grace_period: 10s
 
-  # Intersocks realtime setpoint (vsake 2 min na no_params/res/intersocks): isti program kot deplast, druga naprava.
+  # Intersocks realtime setpoint (vsake 2 min na no_params/res/Intersocks): isti program kot deplast, druga naprava.
   intersocks:
     build:
       context: .

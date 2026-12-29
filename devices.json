@@ -84,7 +84,7 @@
   }
 ,
   "Intersocks-dev": {
-    "mqtt_topic_name": "intersocks",
+    "mqtt_topic_name": "Intersocks",
     "mqtt_unique_id": "Intersocks",
     "sell_margin": 0,
     "request": {"use_sun_data": true, "minimum_profit": 0, "margin": 0},

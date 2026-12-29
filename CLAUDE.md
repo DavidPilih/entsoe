@@ -117,7 +117,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - `Intersocks-dev` (naprave 07-*, 860 kWh, 300 kW, sonce 399.6 kW; David, 29. 12. 2026): ista regulacija kot Deplast (`control`), meja odjema in oddaje 390 kW,
   brez pogodbenih odbitkov (`sell_fee_eur_mwh` 0). Popravek `export_min_price_eur_mwh` (250): baterija prodaja samo v četrturah z BSP ≥ 250, najprej v
   najdražjih, sicer samo lastna raba (`prepare_data.export_allowed_mask`, telemetrija `forecast_export_allowed`; servis brez podatka ne oddaja).
-  Setpoint na `no_params/res/intersocks` (`mqtt_topic_name`), v sporočilu `unique_id` = `Intersocks` (`mqtt_unique_id`). Napoved porabe in sonca: `consumption_intersocks.py`. Predogled:
+  Setpoint na `no_params/res/Intersocks` (`mqtt_topic_name`), v sporočilu `unique_id` = `Intersocks` (`mqtt_unique_id`). Napoved porabe in sonca: `consumption_intersocks.py`. Predogled:
   `tools/intersocks_dev/trade.py`. Realtime: `deplast_service.py` z `REALTIME_DEVICE=Intersocks-dev`.
   Ukaz na MQTT (David, 29. 12. 2026): dan brez BSP ≥ 250 → ves dan `self_consumption` in setpoint 0; dan z BSP ≥ 250 → ves dan
   `operation` = `trading`, setpoint po urniku/realtime (`deplast_service.read_trading_day`; velja za naprave z `export_min_price_eur_mwh`).

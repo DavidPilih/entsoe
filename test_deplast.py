@@ -487,7 +487,7 @@ class DeplastRegimeTests(unittest.TestCase):
     def test_setpoint_topic(self):
         from config import setpoint_topic_name
         self.assertEqual([setpoint_topic_name(n) for n in ("Intersocks-dev", "Deplast", "Marsigroup")],
-                         ["intersocks", "Deplast", "Marsigroup"])
+                         ["Intersocks", "Deplast", "Marsigroup"])
 
     def test_message_unique_id(self):
         from config import message_unique_id
