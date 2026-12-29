@@ -92,6 +92,15 @@ def control_limits(timestamps, control, regimes=None):
     return no_export, None if limit is None else float(limit), sell_fees(timestamps, control)
 
 
+def export_allowed_mask(prices, control):
+    """Ali sme baterija oddajati v omrežje, po intervalih (control "export_min_price_eur_mwh").
+
+    Intersocks: prodaja samo v četrturah z BSP vsaj 250 EUR/MWh, sicer samo lastna raba.
+    Brez nastavitve None = brez te omejitve (Deplast)."""
+    threshold = (control or {}).get('export_min_price_eur_mwh')
+    return None if threshold is None else [price >= float(threshold) for price in prices]
+
+
 def sell_fees(timestamps, control):
     """Strošek oddaje [EUR/MWh] za vsak interval po njegovem datumu.
 
@@ -583,7 +592,7 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     early = early_charge_mask(timestamps, fixed) if fixed else None
     no_export = bool(fixed.get('no_export')) if fixed else False
     # Deplast (devices.json "control"): spot cene, zero export med delavniki, meja oddaje ob vikendih.
-    solar_only = energy_limits = sell_prices = None
+    solar_only = energy_limits = sell_prices = export_allowed = None
     export_limit, sell_fee, grid_charge_cost = None, 0., 0.
     if control:
         no_export, export_limit, sell_fee = control_limits(timestamps, control, regimes)
@@ -603,6 +612,11 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
         # Ko je oddaja v izgubi: baterija ne prazni v omrežje, pred takimi sončnimi urami pusti prostor.
         blocked = no_export if isinstance(no_export, list) else [no_export] * len(timestamps)
         no_export = [stop or sell < 0 for stop, sell in zip(blocked, sell_prices)]
+        export_allowed = export_allowed_mask(prices_all, control)
+        if export_allowed is not None:
+            no_export = [stop or not allowed for stop, allowed in zip(no_export, export_allowed)]
+            progress(f"Oddaja iz baterije samo pri BSP ≥ {control['export_min_price_eur_mwh']:g} EUR/MWh: "
+                     f"{sum(export_allowed)} od {len(export_allowed)} četrtur, sicer samo lastna raba.")
         reserve = float(control.get('solar_reserve_pct_per_hour', 0.))
         energy_limits = solar_energy_limits(timestamps, sell_prices, solar_kw, loads, trade_mask, capacity,
                                             soc * capacity, min_soc * capacity, max_soc * capacity, reserve)
@@ -637,6 +651,9 @@ def main(capacity, power, minimum_profit, date, lat, lng, from_time, soc, includ
     if sell_prices:
         for order, sell in zip(orders, sell_prices):
             order['sell_price'] = float(sell)   # za deplast_service: < 0 pomeni oddajo v izgubi
+    if export_allowed is not None:
+        for order, allowed in zip(orders, export_allowed):
+            order['export_allowed'] = allowed
 
     # Marsigroup (fixed_marsi): prazna → self_consumption 0, mirovanje → idle_setpoint_kw namesto None.
     empty_soc = min_soc if fixed and fixed.get('empty_zero_setpoint') else None

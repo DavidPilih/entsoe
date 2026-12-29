@@ -18,6 +18,7 @@ TIMEOUT_SECONDS = 15 * 60
 # naprava -> skripta (naprave, ki niso tu, gredo na consumption2.py, ki zdaj pokrije Marsigroup in Deplast)
 SCRIPT_FOR_DEVICE = {
     "03-enerArkAgg": "consumption.py",
+    "Intersocks-dev": "consumption_intersocks.py",
 }
 DEFAULT_SCRIPT = "consumption2.py"
 

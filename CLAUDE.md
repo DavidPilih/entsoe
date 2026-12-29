@@ -114,6 +114,12 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 - Oddaja v izgubi (BSP − 14/45 < 0): baterija ne prazni v omrežje; pred takimi urami z viškom sonca ostane prostor = napovedan višek +
   `solar_reserve_pct_per_hour` (3) % na uro (`prepare_data.solar_energy_limits`, mehka meja `energy_limits` v algo). Servis bere
   `forecast_sell_price[EUR/MWh]` (telemetrija, samo naprave s `control`) in takrat ves višek shrani, razen prostora za še cenejšo uro.
+- `Intersocks-dev` (naprave 07-*, 860 kWh, 300 kW, sonce 399.6 kW; David, 29. 12. 2026): ista regulacija kot Deplast (`control`), meja odjema in oddaje 390 kW,
+  brez pogodbenih odbitkov (`sell_fee_eur_mwh` 0). Popravek `export_min_price_eur_mwh` (250): baterija prodaja samo v četrturah z BSP ≥ 250, najprej v
+  najdražjih, sicer samo lastna raba (`prepare_data.export_allowed_mask`, telemetrija `forecast_export_allowed`; servis brez podatka ne oddaja).
+  Setpoint na `no_params/res/intersocks` (`mqtt_topic_name`). Napoved porabe in sonca: `consumption_intersocks.py`. Predogled:
+  `tools/intersocks_dev/trade.py`. Realtime: `deplast_service.py` z `REALTIME_DEVICE=Intersocks-dev`.
+  Zdaj IZKLOPLJENO: `own_service` true (strežnik preskoči), `realtime.enabled` false, `dry_run` true.
 - Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem
   izračunu z `next_day`, ki pokrije cel jutrišnji dan, enkrat zapiše `plan_da_battery/grid/solar/consumption[kW]` in
   `plan_da_soc[%]` (ts = ciljni čas, SOC = konec intervala); urni izračuni jih ne prepisujejo (preverba v `ts_kv_latest`).

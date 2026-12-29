@@ -9,7 +9,7 @@ import pandas as pd
 import paho.mqtt.client as mqtt
 import client as request_client
 from consumption_fallback import run_with_fallback
-from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, to_ms
+from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, setpoint_topic_name, to_ms
 
 MQTT_USER = os.getenv("USER_MQTT")
 MQTT_PASS = os.getenv("PASSWORD_MQTT")
@@ -294,7 +294,7 @@ def watched_devices():
 def device_healthy(name, now=None):
     now = time.time() if now is None else now
     with _setpoint_lock:
-        seen = _setpoint_seen.get(name)
+        seen = _setpoint_seen.get(setpoint_topic_name(name))
     if seen is None or not seen[1] or now - seen[0] > SETPOINT_TIMEOUT_MIN * 60:
         return False
     with _device_status_lock:
@@ -340,7 +340,7 @@ def on_connect(client, userdata, flags, reason_code, properties=None):
         client.subscribe(topic_inp)
         client.subscribe(topic_status)
         for name in watched_devices():
-            client.subscribe(f"{topic_res}/{name}")  # setpointi za watchdog po napravah
+            client.subscribe(f"{topic_res}/{setpoint_topic_name(name)}")  # setpointi za watchdog po napravah
         print("Poslušam:", topic_inp)
     else:
         print("NAPAKA povezave MQTT:", reason_code)

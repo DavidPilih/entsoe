@@ -265,6 +265,7 @@ def to_data_points(data):
 
 
 SELL_PRICE_KEY = "forecast_sell_price[EUR/MWh]"   # BSP − strošek oddaje
+EXPORT_ALLOWED_KEY = "forecast_export_allowed"    # 1/0: ali sme baterija v tej četrturi oddajati (export_min_price_eur_mwh)
 
 
 def balance_data_points(balance):
@@ -279,6 +280,7 @@ def balance_data_points(balance):
         'forecast_grid_to_battery[kW]': item['grid_to_battery_kw'],
         # Samo naprave s "control" (Deplast): zaslužek oddaje; deplast_service iz njega vidi oddajo v izgubi.
         **({SELL_PRICE_KEY: item['sell_price']} if 'sell_price' in item else {}),
+        **({EXPORT_ALLOWED_KEY: int(item['export_allowed'])} if 'export_allowed' in item else {}),
     }} for item in balance]
 
 

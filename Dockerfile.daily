@@ -14,7 +14,7 @@ COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 
 # Dnevne skripte + moduli, ki jih uvažajo (tb_entsoe_data_daily → prepare_data → graph, algo).
-COPY daily_jobs.py consumption.py consumption2.py tb_entsoe_data_daily.py api_client.py \
+COPY daily_jobs.py consumption.py consumption2.py consumption_intersocks.py tb_entsoe_data_daily.py api_client.py \
      thingsboard_send_data.py config.py prepare_data.py graph.py algo.py devices.json ./
 
 CMD ["python", "-u", "daily_jobs.py"]

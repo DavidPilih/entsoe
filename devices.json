@@ -82,4 +82,30 @@
               "grid_key": "P_prag_kW", "battery_key": "P_HEE_kW", "soc_key": "HEE_SOC"},
     "latitude": 46.2328462, "longitude": 15.2695447
   }
+,
+  "Intersocks-dev": {
+    "mqtt_topic_name": "intersocks",
+    "own_service": true,
+    "sell_margin": 0,
+    "request": {"use_sun_data": true, "minimum_profit": 0, "margin": 0},
+    "solar": {"device": "07-solarEdgeAgg", "rated_power": "inverters_rated_power[kW]"},
+    "solar_factor": 0.7,
+    "plan_day_ahead": true,
+    "control": {
+      "workday_no_export": true, "export_limit_kw": 390, "charge_grid_limit_kw": 390,
+      "export_min_price_eur_mwh": 250,
+      "sell_fee_eur_mwh": 0,
+      "grid_charge_cost_eur_mwh": 26,
+      "regime_periods": [{"from": "2026-12-28", "to": "2099-12-31", "regime": "trgovanje_s_prevzemom"}],
+      "solar_reserve_pct_per_hour": 3,
+      "charge_power_frac": 0.6, "min_soc_pct": 5,
+      "net_load_keys": ["P_prag_kW", "P_HEE_kW"],
+      "realtime": {"enabled": false, "interval_min": 2, "avg_minutes": 10},
+      "dry_run": true
+    },
+    "keys": {"soc": "HEE_SOC"},
+    "capacity_kwh": 860,
+    "power_kw": 300,
+    "latitude": 45.6430, "longitude": 14.8630
+  }
 }

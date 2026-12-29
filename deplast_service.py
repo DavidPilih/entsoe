@@ -20,7 +20,11 @@ Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime p
 - prazna baterija (SOC ≤ min) in ne polni: self_consumption 0.
 Če realtime ne uspe (ni meritev), pošlje setpoint iz urnika, omejen z istimi mejami.
 
+- "export_min_price_eur_mwh" (Intersocks): v četrturi z BSP pod mejo baterija nikoli ne oddaja (kot zero export);
+  podatek je forecast_export_allowed iz izračuna, brez njega oddaja ni dovoljena.
+
 Nastavitve: devices.json "Deplast" → "control". Zagon (iz mape Weintek): py .\\deplast_service.py
+Druga naprava z enako regulacijo: okoljska spremenljivka REALTIME_DEVICE (npr. Intersocks-dev), svoj proces.
 """
 import json
 import os
@@ -28,10 +32,10 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name
+from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name, setpoint_topic_name
 
-DEVICE_NAME = "Deplast"
-TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{DEVICE_NAME}"
+DEVICE_NAME = os.getenv("REALTIME_DEVICE", "Deplast")
+TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{setpoint_topic_name(DEVICE_NAME)}"
 TZ = "Europe/Ljubljana"
 SLOT_MS = 15 * 60 * 1000
 SEND_DELAY_SECONDS = 5
@@ -209,6 +213,23 @@ def read_market(slot_ms):
     return {ts: (item.get(keys[0]), item.get(keys[1])) for ts, item in values.items()}
 
 
+def read_export_allowed(slot_ms):
+    """Ali sme baterija v tem intervalu oddajati (telemetrija zadnjega izračuna). Brez podatka False (varno)."""
+    from client import EXPORT_ALLOWED_KEY
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT coalesce(t.dbl_v, t.long_v) FROM ts_kv t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = %s AND t.ts = %s',
+                (db_device_name(DEVICE_NAME), EXPORT_ALLOWED_KEY, slot_ms))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return row is not None and row[0] is not None and float(row[0]) > 0
+
+
 def read_latest(key):
     conn = db_connect(readonly=True)
     try:
@@ -263,6 +284,13 @@ def build_payload():
     regime = trading_regime(control, load_regimes(DEVICE_NAME), now.date())
     workday = now.weekday() < 5 and not is_slovenian_holiday(now.date()) and regime == NORMAL_REGIME
     solar_only = regime == TRADE_SOLAR_REGIME
+    if control.get("export_min_price_eur_mwh") is not None:
+        try:
+            allowed = read_export_allowed(slot_ms)
+        except Exception as exc:
+            allowed = False
+            print(f"Dovoljenja za oddajo ni bilo mogoče prebrati ({type(exc).__name__}); brez oddaje.", flush=True)
+        workday = workday or not allowed   # brez oddaje = enake meje kot delavnik (zero export)
     try:
         slots = read_slots(slot_ms)
     except Exception as exc:

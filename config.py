@@ -72,6 +72,11 @@ def measure_device_name(name):
     return device_settings(name).get("measure_db_name") or db_device_name(name)
 
 
+def setpoint_topic_name(name):
+    """Zadnji del MQTT teme za setpointe (no_params/res/<ime>): devices.json "mqtt_topic_name", sicer ime naprave."""
+    return device_settings(name).get("mqtt_topic_name", name)
+
+
 def fetch_device_id(name):
     db_name = db_device_name(name)
     conn = db_connect(readonly=True)

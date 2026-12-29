@@ -464,6 +464,52 @@ class DeplastRegimeTests(unittest.TestCase):
                      mock.patch.object(service.time, "time", return_value=now_ms / 1000):
                     self.assertEqual(service.build_payload()["power_setpoint[kW]"], expected, (regime, plan))
 
+    def test_export_only_above_min_price(self):
+        """Intersocks: prodaja samo v četrturah z BSP ≥ 250, najprej v najdražjih; sicer samo lastna raba."""
+        from client import EXPORT_ALLOWED_KEY, balance_data_points
+        control = {**self.CONTROL, "export_min_price_eur_mwh": 250}
+        prices = [30.] * 6 + [100.] * 6 + [249.] * 2 + [250.] + [100.] * 3 + [400.] + [100.] * 5   # sobota
+        rows = self.plan("2026-12-19 00:00", prices, [0.] * 24, load=20., regime=self.S, control=control)
+        for row in rows:
+            if row["price"] < 250:
+                self.assertGreaterEqual(row["grid_kw"], -1e-6)
+            self.assertEqual(row["export_allowed"], row["price"] >= 250)
+        exported = lambda price: sum(r["grid_export_kw"] for r in rows if r["price"] == price) / 4
+        self.assertAlmostEqual(exported(400.), 175., delta=8.)            # najdražja ura do meje oddaje
+        self.assertGreater(exported(250.), 100.)                            # meja 250 je vključena
+        self.assertTrue(any(r["battery_kw"] < -1. for r in rows if r["price"] == 249.))   # lastna raba ostane
+        self.assertEqual([balance_data_points([r])[0]["values"][EXPORT_ALLOWED_KEY] for r in (rows[0], rows[56])], [0, 1])
+        # brez nastavitve (Deplast) velja kot prej: prodaja tudi pod 250
+        rows = self.plan("2026-12-19 00:00", [30.] * 6 + [249.] * 18, [0.] * 24, load=20., regime=self.S)
+        self.assertLess(min(r["grid_kw"] for r in rows), -100.)
+        self.assertNotIn("export_allowed", rows[0])
+
+    def test_setpoint_topic(self):
+        from config import setpoint_topic_name
+        self.assertEqual([setpoint_topic_name(n) for n in ("Intersocks-dev", "Deplast", "Marsigroup")],
+                         ["intersocks", "Deplast", "Marsigroup"])
+
+    def test_service_export_permission(self):
+        from unittest import mock
+        import client
+        import deplast_service as service
+        now_ms = int(pd.Timestamp("2027-02-06 10:00", tz="Europe/Ljubljana").timestamp() * 1000)   # sobota
+        control = {**self.CONTROL, "export_min_price_eur_mwh": 250, "realtime": {"enabled": True}}
+        plan = [(now_ms, "discharging", -0.6, -175.)]
+        for allowed, enabled, expected in ((True, True, -175.), (False, True, 0.), (RuntimeError("baza"), True, 0.),
+                                           (True, False, -175.), (False, False, 0.)):
+            read = dict(side_effect=allowed) if isinstance(allowed, Exception) else dict(return_value=allowed)
+            current = {**control, "realtime": {"enabled": enabled}}
+            with mock.patch.object(service, "device_settings", return_value={"control": current, "capacity_kwh": 645}), \
+                 mock.patch.object(client, "load_regimes", return_value=self.widget(self.S)), \
+                 mock.patch.object(service, "read_slots", return_value=plan), \
+                 mock.patch.object(service, "read_market", return_value={}), \
+                 mock.patch.object(service, "read_export_allowed", **read), \
+                 mock.patch.object(service, "read_latest", return_value=90.), \
+                 mock.patch.object(service, "read_net_load", return_value=5.), \
+                 mock.patch.object(service.time, "time", return_value=now_ms / 1000):
+                self.assertEqual(service.build_payload()["power_setpoint[kW]"], expected, (allowed, enabled))
+
     def test_sell_price_telemetry_only_with_control(self):
         from client import SELL_PRICE_KEY, balance_data_points
         rows = self.plan("2026-12-29 10:00", [30.], [0.])
