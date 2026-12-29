@@ -36,7 +36,7 @@ import time
 
 import paho.mqtt.client as mqtt
 
-from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name, setpoint_topic_name
+from config import MQTT_HOST, MQTT_PORT, db_connect, db_device_name, device_settings, measure_device_name, message_unique_id, setpoint_topic_name
 
 DEVICE_NAME = os.getenv("REALTIME_DEVICE", "Deplast")
 TOPIC = f"controllers/IQFleks/Entsoe/energy_prices/no_params/res/{setpoint_topic_name(DEVICE_NAME)}"
@@ -359,13 +359,14 @@ def build_payload():
     now_ms = int(time.time() * 1000)
     slot_ms = now_ms // SLOT_MS * SLOT_MS
     settings = device_settings(DEVICE_NAME)
+    unique_id = message_unique_id(DEVICE_NAME)
     control = settings.get("control") or {}
     trading_day = False
     def ok(operation, setpoint, source):
         if trading_day and source != "override":
             operation = "trading"
         print(f"[{source}] {regime} {operation} {setpoint}", flush=True)  # vir: realtime / schedule / override
-        return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
+        return {"success": True, "unique_id": unique_id, "timestamp": slot_ms,
                 "power_setpoint[kW]": setpoint, "operation": operation}
     regime = ""
     override = active_override(control, now_ms)
@@ -398,10 +399,10 @@ def build_payload():
     try:
         slots = read_slots(slot_ms)
     except Exception as exc:
-        return {"success": False, "unique_id": DEVICE_NAME, "timestamp": slot_ms, "power_setpoint[kW]": None,
+        return {"success": False, "unique_id": unique_id, "timestamp": slot_ms, "power_setpoint[kW]": None,
                 "operation": None, "message": f"{type(exc).__name__}: {exc}"}
     if not slots:
-        return {"success": False, "unique_id": DEVICE_NAME, "timestamp": slot_ms, "power_setpoint[kW]": None,
+        return {"success": False, "unique_id": unique_id, "timestamp": slot_ms, "power_setpoint[kW]": None,
                 "operation": None, "message": "Za trenutni interval ni urnika v bazi."}
     rt = control.get("realtime") or {}
     if rt.get("enabled"):

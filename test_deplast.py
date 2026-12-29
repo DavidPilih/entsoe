@@ -489,6 +489,10 @@ class DeplastRegimeTests(unittest.TestCase):
         self.assertEqual([setpoint_topic_name(n) for n in ("Intersocks-dev", "Deplast", "Marsigroup")],
                          ["intersocks", "Deplast", "Marsigroup"])
 
+    def test_message_unique_id(self):
+        from config import message_unique_id
+        self.assertEqual([message_unique_id(n) for n in ("Intersocks-dev", "Deplast")], ["Intersocks", "Deplast"])
+
     def test_service_export_permission(self):
         from unittest import mock
         import client

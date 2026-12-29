@@ -85,6 +85,7 @@
 ,
   "Intersocks-dev": {
     "mqtt_topic_name": "intersocks",
+    "mqtt_unique_id": "Intersocks",
     "sell_margin": 0,
     "request": {"use_sun_data": true, "minimum_profit": 0, "margin": 0},
     "solar": {"device": "07-solarEdgeAgg", "rated_power": "inverters_rated_power[kW]"},

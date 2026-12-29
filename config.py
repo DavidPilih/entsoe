@@ -77,6 +77,11 @@ def setpoint_topic_name(name):
     return device_settings(name).get("mqtt_topic_name", name)
 
 
+def message_unique_id(name):
+    """unique_id v MQTT sporočilu s setpointom: devices.json "mqtt_unique_id", sicer ime naprave."""
+    return device_settings(name).get("mqtt_unique_id", name)
+
+
 def fetch_device_id(name):
     db_name = db_device_name(name)
     conn = db_connect(readonly=True)
