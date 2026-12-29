@@ -504,11 +504,48 @@ class DeplastRegimeTests(unittest.TestCase):
                  mock.patch.object(client, "load_regimes", return_value=self.widget(self.S)), \
                  mock.patch.object(service, "read_slots", return_value=plan), \
                  mock.patch.object(service, "read_market", return_value={}), \
+                 mock.patch.object(service, "read_trading_day", return_value=True), \
                  mock.patch.object(service, "read_export_allowed", **read), \
                  mock.patch.object(service, "read_latest", return_value=90.), \
                  mock.patch.object(service, "read_net_load", return_value=5.), \
                  mock.patch.object(service.time, "time", return_value=now_ms / 1000):
-                self.assertEqual(service.build_payload()["power_setpoint[kW]"], expected, (allowed, enabled))
+                payload = service.build_payload()
+                self.assertEqual((payload["operation"], payload["power_setpoint[kW]"]), ("trading", expected),
+                                 (allowed, enabled))
+
+    def test_service_day_below_min_price(self):
+        """Dan brez BSP ≥ 250 (ali brez podatka): vedno self_consumption 0; ročna prednost še velja."""
+        from unittest import mock
+        import client
+        import deplast_service as service
+        now_ms = int(pd.Timestamp("2027-02-06 10:00", tz="Europe/Ljubljana").timestamp() * 1000)
+        control = {**self.CONTROL, "export_min_price_eur_mwh": 250, "realtime": {"enabled": True}}
+        override = {"until": "2027-02-06 11:00", "operation": "charging", "setpoint": 20}
+        for read, extra, expected in (
+                (dict(return_value=False), {}, ("self_consumption", 0.0)),
+                (dict(side_effect=RuntimeError("baza")), {}, ("self_consumption", 0.0)),
+                (dict(return_value=True), {"override": override}, ("charging", 20.0))):
+            with mock.patch.object(service, "device_settings", return_value={"control": {**control, **extra}}), \
+                 mock.patch.object(client, "load_regimes", return_value=self.widget(self.B)), \
+                 mock.patch.object(service, "read_slots", return_value=[(now_ms, "discharging", -0.6, -175.)]), \
+                 mock.patch.object(service, "read_trading_day", **read), \
+                 mock.patch.object(service.time, "time", return_value=now_ms / 1000):
+                payload = service.build_payload()
+                self.assertEqual((payload["operation"], payload["power_setpoint[kW]"]), expected)
+
+    def test_trading_day_reads_whole_local_day(self):
+        from unittest import mock
+        import deplast_service as service
+        now = pd.Timestamp("2027-02-06 22:00", tz="Europe/Ljubljana")
+        for value, expected in ((1, True), (0, False), (None, False)):
+            conn = mock.MagicMock()
+            cur = conn.cursor.return_value.__enter__.return_value
+            cur.fetchone.return_value = (value,)
+            with mock.patch.object(service, "db_connect", return_value=conn):
+                self.assertEqual(service.read_trading_day(int(now.timestamp() * 1000)), expected)
+            bounds = cur.execute.call_args[0][1][2:]
+            self.assertEqual(bounds, tuple(int(pd.Timestamp(d, tz="Europe/Ljubljana").timestamp() * 1000)
+                                           for d in ("2027-02-06", "2027-02-07")))
 
     def test_sell_price_telemetry_only_with_control(self):
         from client import SELL_PRICE_KEY, balance_data_points

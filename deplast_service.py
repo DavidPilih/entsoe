@@ -22,6 +22,8 @@ Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime p
 
 - "export_min_price_eur_mwh" (Intersocks): v četrturi z BSP pod mejo baterija nikoli ne oddaja (kot zero export);
   podatek je forecast_export_allowed iz izračuna, brez njega oddaja ni dovoljena.
+  Dan brez take četrture: ves dan operation "self_consumption" in setpoint 0. Dan z vsaj eno tako četrturo:
+  ves dan operation "trading", setpoint po urniku/realtime.
 
 Nastavitve: devices.json "Deplast" → "control". Zagon (iz mape Weintek): py .\\deplast_service.py
 Druga naprava z enako regulacijo: okoljska spremenljivka REALTIME_DEVICE (npr. Intersocks-dev), svoj proces.
@@ -230,6 +232,26 @@ def read_export_allowed(slot_ms):
     return row is not None and row[0] is not None and float(row[0]) > 0
 
 
+def read_trading_day(slot_ms):
+    """True, če je v koledarskem dnevu vsaj ena četrtura z dovoljeno oddajo (BSP ≥ meja), tudi če je že mimo."""
+    import pandas as pd
+    from client import EXPORT_ALLOWED_KEY
+    day = pd.Timestamp(slot_ms, unit="ms", tz="UTC").tz_convert(TZ).normalize()
+    start_ms, end_ms = (int(t.timestamp() * 1000) for t in (day, day + pd.DateOffset(days=1)))
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT max(coalesce(t.dbl_v, t.long_v)) FROM ts_kv t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = %s AND t.ts >= %s AND t.ts < %s',
+                (db_device_name(DEVICE_NAME), EXPORT_ALLOWED_KEY, start_ms, end_ms))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    return row is not None and row[0] is not None and float(row[0]) > 0
+
+
 def read_latest(key):
     conn = db_connect(readonly=True)
     try:
@@ -272,7 +294,10 @@ def build_payload():
     slot_ms = now_ms // SLOT_MS * SLOT_MS
     settings = device_settings(DEVICE_NAME)
     control = settings.get("control") or {}
+    trading_day = False
     def ok(operation, setpoint, source):
+        if trading_day and source != "override":
+            operation = "trading"
         print(f"[{source}] {regime} {operation} {setpoint}", flush=True)  # vir: realtime / schedule / override
         return {"success": True, "unique_id": DEVICE_NAME, "timestamp": slot_ms,
                 "power_setpoint[kW]": setpoint, "operation": operation}
@@ -285,6 +310,12 @@ def build_payload():
     workday = now.weekday() < 5 and not is_slovenian_holiday(now.date()) and regime == NORMAL_REGIME
     solar_only = regime == TRADE_SOLAR_REGIME
     if control.get("export_min_price_eur_mwh") is not None:
+        try:
+            trading_day = read_trading_day(slot_ms)
+        except Exception as exc:
+            print(f"Dneva trgovanja ni bilo mogoče prebrati ({type(exc).__name__}); samo lastna raba.", flush=True)
+        if not trading_day:
+            return ok("self_consumption", 0.0, "dan pod mejo cene")
         try:
             allowed = read_export_allowed(slot_ms)
         except Exception as exc:
