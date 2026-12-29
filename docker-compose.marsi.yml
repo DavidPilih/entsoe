@@ -27,5 +27,20 @@ services:
       - ./devices.json:/app/devices.json:ro
     stop_grace_period: 10s
 
+  # Intersocks realtime setpoint (vsake 2 min na no_params/res/intersocks): isti program kot deplast, druga naprava.
+  intersocks:
+    build:
+      context: .
+      dockerfile: Dockerfile.marsi
+    container_name: intersocks
+    command: ["python", "-u", "deplast_service.py"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REALTIME_DEVICE: Intersocks-dev
+    volumes:
+      - ./devices.json:/app/devices.json:ro
+    stop_grace_period: 10s
+
 volumes:
   marsi-cache:

@@ -119,7 +119,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   najdražjih, sicer samo lastna raba (`prepare_data.export_allowed_mask`, telemetrija `forecast_export_allowed`; servis brez podatka ne oddaja).
   Setpoint na `no_params/res/intersocks` (`mqtt_topic_name`). Napoved porabe in sonca: `consumption_intersocks.py`. Predogled:
   `tools/intersocks_dev/trade.py`. Realtime: `deplast_service.py` z `REALTIME_DEVICE=Intersocks-dev`.
-  Zdaj IZKLOPLJENO: `own_service` true (strežnik preskoči), `realtime.enabled` false, `dry_run` true.
+  VKLOPLJENO 29. 12. 2026 (David): kontejner `intersocks` v docker-compose.marsi.yml. Izklop: `dry_run` true.
 - Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem
   izračunu z `next_day`, ki pokrije cel jutrišnji dan, enkrat zapiše `plan_da_battery/grid/solar/consumption[kW]` in
   `plan_da_soc[%]` (ts = ciljni čas, SOC = konec intervala); urni izračuni jih ne prepisujejo (preverba v `ts_kv_latest`).
