@@ -121,6 +121,8 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
   `tools/intersocks_dev/trade.py`. Realtime: `deplast_service.py` z `REALTIME_DEVICE=Intersocks-dev`.
   Ukaz na MQTT (David, 29. 12. 2026): dan brez BSP ≥ 250 → ves dan `self_consumption` in setpoint 0; dan z BSP ≥ 250 → ves dan
   `operation` = `trading`, setpoint po urniku/realtime (`deplast_service.read_trading_day`; velja za naprave z `export_min_price_eur_mwh`).
+  Izjema: jutri je BSP ≥ 250 in sonce baterije do prve prodaje ne bo napolnilo (`hold_for_tomorrow`) → danes `self_consumption` po
+  urniku (hrani energijo), ne 0.
   Baterija se NE sme polniti iz omrežja (David, 29. 12. 2026): režim `trgovanje_brez_prevzema`, samo višek sonca.
   VKLOPLJENO 29. 12. 2026 (David): kontejner `intersocks` v docker-compose.marsi.yml. Izklop: `dry_run` true.
 - Plan "dan prej" (`plan_day_ahead: true` v devices.json, zdaj samo Deplast): `client.day_ahead_telemetry` ob prvem

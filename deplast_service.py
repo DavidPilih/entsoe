@@ -24,6 +24,8 @@ Urnik pove, KAJ baterija dela in DO KDAJ (blok polnjenja/praznjenja), realtime p
   podatek je forecast_export_allowed iz izračuna, brez njega oddaja ni dovoljena.
   Dan brez take četrture: ves dan operation "self_consumption" in setpoint 0. Dan z vsaj eno tako četrturo:
   ves dan operation "trading", setpoint po urniku/realtime.
+  Izjema: jutri je tak dan in sonce baterije do prve prodaje ne bo napolnilo → danes self_consumption po urniku
+  (urnik hrani energijo za jutri) namesto 0.
 
 Nastavitve: devices.json "Deplast" → "control". Zagon (iz mape Weintek): py .\\deplast_service.py
 Druga naprava z enako regulacijo: okoljska spremenljivka REALTIME_DEVICE (npr. Intersocks-dev), svoj proces.
@@ -146,6 +148,29 @@ def realtime_command(now_ms, slots, soc_pct, capacity_kwh, net_kw, control, powe
     return operation, round(min(grid_limit, max(floor, setpoint)), 1)
 
 
+def fills_before_sale(soc_pct, capacity_kwh, charge_kw, min_soc_pct, rows, tomorrow_ms):
+    """Ali bo baterija do prve jutrišnje prodaje polna, če danes ne hrani energije? None, če podatki manjkajo.
+
+    rows: [(timestamp_ms, neto odjem kW, prodaja dovoljena)] po času od trenutnega intervala. Danes baterija pokriva
+    porabo in shranjuje višek (setpoint 0), jutri do prodaje se samo polni iz viška sonca."""
+    if soc_pct is None or not capacity_kwh or not rows:
+        return None
+    low = min_soc_pct / 100 * capacity_kwh
+    energy, previous = soc_pct / 100 * capacity_kwh, None
+    for ts, net_kw, allowed in rows:
+        if previous is not None and ts != previous + SLOT_MS:
+            return None
+        if ts >= tomorrow_ms and allowed:
+            return energy >= 0.99 * capacity_kwh
+        change = min(-net_kw, charge_kw) * SLOT_MS / 3_600_000
+        if change > 0:
+            energy = min(capacity_kwh, energy + change)
+        elif ts < tomorrow_ms:
+            energy = max(min(energy, low), energy + change)
+        previous = ts
+    return None
+
+
 def clamp_schedule(operation, setpoint, control, workday, solar_only=False):
     """Setpoint iz urnika (rezerva) omejen na iste meje kot realtime."""
     if solar_only and operation == "charging":
@@ -252,6 +277,47 @@ def read_trading_day(slot_ms):
     return row is not None and row[0] is not None and float(row[0]) > 0
 
 
+def read_forecast_rows(slot_ms, end_ms):
+    """[(timestamp_ms, napovedan neto odjem kW, prodaja dovoljena)] v [slot_ms, end_ms); vrstice brez napovedi izpusti."""
+    from client import EXPORT_ALLOWED_KEY
+    load, solar = "forecast_consumption[kW]", "forecast_solar[kW]"
+    conn = db_connect(readonly=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                'SELECT t.ts, kd.key, coalesce(t.dbl_v, t.long_v) FROM ts_kv t '
+                'JOIN key_dictionary kd ON kd.key_id = t."key" JOIN device d ON d.id = t.entity_id '
+                'WHERE d.name = %s AND kd.key = ANY(%s) AND t.ts >= %s AND t.ts < %s',
+                (db_device_name(DEVICE_NAME), [load, solar, EXPORT_ALLOWED_KEY], slot_ms, end_ms))
+            found = cur.fetchall()
+    finally:
+        conn.close()
+    values = {}
+    for ts, key, value in found:
+        if value is not None:
+            values.setdefault(int(ts), {})[key] = float(value)
+    return [(ts, item[load] - item[solar], item.get(EXPORT_ALLOWED_KEY, 0) > 0)
+            for ts, item in sorted(values.items()) if load in item and solar in item]
+
+
+def hold_for_tomorrow(slot_ms, settings, control):
+    """True, če je jutri dan trgovanja in sonce baterije do prve prodaje ne bo napolnilo (energijo hranimo že danes)."""
+    import pandas as pd
+    today = pd.Timestamp(slot_ms, unit="ms", tz="UTC").tz_convert(TZ).normalize()
+    tomorrow_ms, end_ms = (int((today + pd.DateOffset(days=d)).timestamp() * 1000) for d in (1, 2))
+    if not read_trading_day(tomorrow_ms):
+        return False
+    keys = settings.get("keys", {})
+    capacity = settings.get("capacity_kwh") or read_latest(keys.get("capacity", "HEE_kWh_nazivna"))
+    full = fills_before_sale(read_latest(keys.get("soc", "HEE_SOC")), capacity,
+                             float(settings.get("power_kw", 300)) * float(control.get("charge_power_frac", 1.)),
+                             float(control.get("min_soc_pct", MIN_SOC_PERCENT)),
+                             read_forecast_rows(slot_ms, end_ms), tomorrow_ms)
+    if full is None:
+        print("Jutri je dan trgovanja, a manjka SOC ali napoved; danes setpoint 0.", flush=True)
+    return full is False
+
+
 def read_latest(key):
     conn = db_connect(readonly=True)
     try:
@@ -314,10 +380,17 @@ def build_payload():
             trading_day = read_trading_day(slot_ms)
         except Exception as exc:
             print(f"Dneva trgovanja ni bilo mogoče prebrati ({type(exc).__name__}); samo lastna raba.", flush=True)
+        hold = False
         if not trading_day:
-            return ok("self_consumption", 0.0, "dan pod mejo cene")
+            try:
+                hold = hold_for_tomorrow(slot_ms, settings, control)
+            except Exception as exc:
+                print(f"Jutrišnjega dne ni bilo mogoče preveriti ({type(exc).__name__}); danes setpoint 0.", flush=True)
+            if not hold:
+                return ok("self_consumption", 0.0, "dan pod mejo cene")
+            print("Jutri je dan trgovanja in sonce baterije ne bo napolnilo: hranim energijo po urniku.", flush=True)
         try:
-            allowed = read_export_allowed(slot_ms)
+            allowed = trading_day and read_export_allowed(slot_ms)
         except Exception as exc:
             allowed = False
             print(f"Dovoljenja za oddajo ni bilo mogoče prebrati ({type(exc).__name__}); brez oddaje.", flush=True)

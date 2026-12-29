@@ -529,9 +529,56 @@ class DeplastRegimeTests(unittest.TestCase):
                  mock.patch.object(client, "load_regimes", return_value=self.widget(self.B)), \
                  mock.patch.object(service, "read_slots", return_value=[(now_ms, "discharging", -0.6, -175.)]), \
                  mock.patch.object(service, "read_trading_day", **read), \
+                 mock.patch.object(service, "hold_for_tomorrow", return_value=False), \
                  mock.patch.object(service.time, "time", return_value=now_ms / 1000):
                 payload = service.build_payload()
                 self.assertEqual((payload["operation"], payload["power_setpoint[kW]"]), expected)
+
+    def test_fills_before_sale(self):
+        from deplast_service import fills_before_sale
+        tomorrow = T0 + 4 * Q   # danes 4 četrture, jutri od 5. naprej
+        def run(nets, soc=50., cap=100., sale=8, **kw):
+            rows = [(T0 + i * Q, net, i >= sale) for i, net in enumerate(nets)]
+            return fills_before_sale(soc, cap, 180., 5., kw.get("rows", rows), tomorrow)
+        self.assertTrue(run([0.] * 4 + [-50.] * 4 + [0.]))              # jutri +50 kWh → polna
+        self.assertFalse(run([0.] * 4 + [-40.] * 4 + [0.]))             # +40 → 90 %
+        self.assertFalse(run([40.] * 4 + [-50.] * 4 + [0.]))            # danes porabi 40 → 60 %
+        self.assertTrue(run([0.] * 4 + [-50.] * 4 + [20.] * 2, sale=9)) # jutri pred prodajo ne prazni
+        self.assertTrue(run([400.] * 4 + [-95.] * 4 + [0.]))            # prazni največ do 5 %
+        self.assertFalse(run([0.] * 4 + [-400.] + [0.] * 4, cap=1000.)) # moč polnjenja 180 kW
+        self.assertIsNone(run([0.] * 9, soc=None))
+        self.assertIsNone(run([0.] * 8))                                 # prodaje ni v napovedi
+        self.assertIsNone(run([], rows=[(T0, 0., False), (T0 + 2 * Q, 0., False)]))   # luknja
+
+    def test_service_holds_before_trading_day(self):
+        from unittest import mock
+        import client
+        import deplast_service as service
+        now = pd.Timestamp("2027-02-05 18:00", tz="Europe/Ljubljana")
+        now_ms = int(now.timestamp() * 1000)
+        midnight = int(pd.Timestamp("2027-02-06", tz="Europe/Ljubljana").timestamp() * 1000)
+        control = {**self.CONTROL, "export_min_price_eur_mwh": 250, "realtime": {"enabled": True}}
+        def rows(solar):   # poraba 30 kW, jutri 8–16 h višek, prodaja od 17 h
+            return [(ts, -solar if midnight + 8 * 4 * Q <= ts < midnight + 16 * 4 * Q else 30., ts >= midnight + 17 * 4 * Q)
+                    for ts in range(now_ms, midnight + 96 * Q, Q)]
+        idle = [(now_ms, "idle", 0., None)]
+        cases = ((True, rows(20.), idle, 30.), (True, rows(150.), idle, 0.), (False, rows(20.), idle, 0.),
+                 (True, [], idle, 0.), (True, RuntimeError("baza"), idle, 0.),
+                 (True, rows(20.), [(now_ms, "discharging", -0.6, -175.)], 0.))   # nikoli oddaja
+        for tomorrow, forecast, plan, expected in cases:
+            read = dict(side_effect=forecast) if isinstance(forecast, Exception) else dict(return_value=forecast)
+            with mock.patch.object(service, "device_settings", return_value={"control": control, "capacity_kwh": 645}), \
+                 mock.patch.object(client, "load_regimes", return_value=self.widget(self.B)), \
+                 mock.patch.object(service, "read_trading_day", side_effect=lambda ms: tomorrow and ms >= midnight), \
+                 mock.patch.object(service, "read_forecast_rows", **read), \
+                 mock.patch.object(service, "read_slots", return_value=plan), \
+                 mock.patch.object(service, "read_market", return_value={}), \
+                 mock.patch.object(service, "read_latest", return_value=60.), \
+                 mock.patch.object(service, "read_net_load", return_value=30.), \
+                 mock.patch.object(service.time, "time", return_value=now_ms / 1000):
+                payload = service.build_payload()
+                self.assertEqual((payload["operation"], payload["power_setpoint[kW]"]), ("self_consumption", expected),
+                                 (tomorrow, plan))
 
     def test_trading_day_reads_whole_local_day(self):
         from unittest import mock
