@@ -14,7 +14,7 @@ Tok: `no_mqtt_server.py` → `client.process_request` → `prepare_data.main` �
 
 - `no_mqtt_server.py` – glavni program. Niti: SQL zapisovalec (`client.db_writer_loop`, vrsta `db_queue`),
   urna osvežitev (`hourly_loop` → `refresh_all_devices` → `update_device`), MQTT (`no_params/req`),
-  watchdog (vsakih 10 s na `no_params/res/status`). Odgovori na `req` (in ročni urnik) gredo na `no_params/res/<skupina>` (npr. `/03`),
+  watchdog (vsakih 10 s na `no_params/res/status`; `watchdogs.<naprava>` se menja 0/1, obstane po 5 min brez ukaza, pri Marsigroup po 15). Odgovori na `req` (in ročni urnik) gredo na `no_params/res/<skupina>` (npr. `/03`),
   urna osvežitev pa na `no_params/real_time/<skupina>`.
 - `client.py` – `process_request` (ročni urnik ima prednost, telemetrija v TB, SQL), `fetch_device_parameters`.
 - `prepare_data.py` – cene (Energy-Charts → ENTSO-E, cache `cache/prices_data`), sonce (Open-Meteo ×

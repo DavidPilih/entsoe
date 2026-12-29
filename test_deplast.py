@@ -513,6 +513,19 @@ class DeplastRegimeTests(unittest.TestCase):
             self.assertEqual(json.loads(client.publish.call_args[0][1])["unique_id"], public)
             self.assertEqual(result["unique_id"], name)   # notranje ime ostane
 
+    def test_watchdog_timeout_follows_interval(self):
+        """Marsigroup dobi ukaz na 15 min, Deplast in Intersocks na 2 min (meja ostane 5 min)."""
+        from unittest import mock
+        import no_mqtt_server as server
+        seen = {name: (1000., True) for name in ("Marsigroup", "Deplast", "Intersocks")}
+        with mock.patch.object(server, "_setpoint_seen", seen), mock.patch.object(server, "_device_status", {}):
+            for name, minutes, healthy in (("Marsigroup", 14.9, True), ("Marsigroup", 15.2, True), ("Marsigroup", 16, False),
+                                           ("Deplast", 5, True), ("Deplast", 6, False),
+                                           ("Intersocks-dev", 5, True), ("Intersocks-dev", 6, False)):
+                self.assertEqual(server.device_healthy(name, 1000. + minutes * 60), healthy, (name, minutes))
+            seen["Marsigroup"] = (1000., False)
+            self.assertFalse(server.device_healthy("Marsigroup", 1060.))
+
     def test_service_export_permission(self):
         from unittest import mock
         import client

@@ -285,10 +285,11 @@ def send_response(client, result, *, raise_on_error=False, base_topic=topic_res)
 
 # Watchdog po napravah: "watchdogs": {"Marsigroup": 0/1, "Deplast": 0/1} v istem sporočilu kot globalni.
 # Vrednost naprave se izmenjuje (0/1) samo, dokler je naprava zdrava, sicer obstane (krmilnik vidi izpad):
-# - v zadnjih SETPOINT_TIMEOUT_MIN minutah je prišel setpoint na no_params/res/<naprava> s "success": true
+# - v zadnjih SETPOINT_TIMEOUT_MIN minutah (oz. realtime.interval_min, če je daljši: Marsigroup 15) je prišel setpoint na no_params/res/<naprava> s "success": true
 #   (BHEE_simon_MQTT za Marsigroup, deplast_service za Deplast),
 # - zadnji izračun urnika za napravo ni bil neuspešen.
 SETPOINT_TIMEOUT_MIN = 5
+SETPOINT_GRACE_SECONDS = 30  # dovoljena zamuda ukaza, da vrednost ob menjavi četrture ne obstane
 _setpoint_seen = {}  # naprava -> (čas v s, success)
 _setpoint_lock = threading.Lock()
 
@@ -304,11 +305,19 @@ def watched_devices():
     return sorted(names)
 
 
+def setpoint_timeout_seconds(name):
+    """Koliko časa po zadnjem ukazu naprava še velja za zdravo: najmanj 5 min oz. njen interval pošiljanja."""
+    settings = load_devices().get(name) or {}
+    intervals = [((settings.get(section) or {}).get("realtime") or {}).get("interval_min", 0)
+                 for section in ("fixed_marsi", "control")]
+    return max(SETPOINT_TIMEOUT_MIN, *intervals) * 60 + SETPOINT_GRACE_SECONDS
+
+
 def device_healthy(name, now=None):
     now = time.time() if now is None else now
     with _setpoint_lock:
         seen = _setpoint_seen.get(setpoint_topic_name(name))
-    if seen is None or not seen[1] or now - seen[0] > SETPOINT_TIMEOUT_MIN * 60:
+    if seen is None or not seen[1] or now - seen[0] > setpoint_timeout_seconds(name):
         return False
     with _device_status_lock:
         status = _device_status.get(name)
