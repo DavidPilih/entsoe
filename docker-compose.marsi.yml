@@ -42,5 +42,20 @@ services:
       - ./devices.json:/app/devices.json:ro
     stop_grace_period: 10s
 
+  # Dnevne skripte (daily_jobs.py): ob zagonu in vsak dan ob 13:30 napoved porabe + cene/sonce v TB
+  # (z dopolnitvijo zadnjih 7 dni in ponovnimi poskusi, dokler jutrišnje cene niso objavljene).
+  daily:
+    build:
+      context: .
+      dockerfile: Dockerfile.daily
+    container_name: entsoe-daily
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - daily-cache:/app/cache
+      - ./devices.json:/app/devices.json:ro
+    stop_grace_period: 10s
+
 volumes:
   marsi-cache:
+  daily-cache:
