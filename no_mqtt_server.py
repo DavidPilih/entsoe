@@ -9,7 +9,7 @@ import pandas as pd
 import paho.mqtt.client as mqtt
 import client as request_client
 from consumption_fallback import run_with_fallback
-from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, setpoint_topic_name, to_ms
+from config import MQTT_HOST, MQTT_PORT, db_connect, load_devices, message_unique_id, setpoint_topic_name, to_ms
 
 MQTT_USER = os.getenv("USER_MQTT")
 MQTT_PASS = os.getenv("PASSWORD_MQTT")
@@ -30,6 +30,7 @@ _manual_status_lock = threading.Lock()
 
 
 def report_manual_status(mqtt_client, device_name, success, message):
+    device_name = message_unique_id(device_name)
     status = {
         "unique_id": device_name,
         "success": success,
@@ -46,6 +47,16 @@ def report_manual_status(mqtt_client, device_name, success, message):
             print("NAPAKA pri objavi statusa ročnega urnika:", mqtt.error_string(info.rc))
     except Exception as exc:
         print("NAPAKA pri objavi statusa ročnega urnika:", exc)
+
+
+def public_status(payload):
+    """Status z imeni naprav za MQTT (devices.json "mqtt_unique_id", npr. Intersocks-dev -> Intersocks)."""
+    result = dict(payload)
+    for key in ("successful", "unsuccessful"):
+        result[key] = [message_unique_id(name) for name in payload[key]]
+    for key in ("devices", "watchdogs"):
+        result[key] = {message_unique_id(name): value for name, value in payload[key].items()}
+    return result
 
 
 def device_lock(name):
@@ -261,6 +272,8 @@ def send_response(client, result, *, raise_on_error=False, base_topic=topic_res)
         unique_id = result.get("unique_id") if isinstance(result, dict) else None
         group = unique_id.split("-", 1)[0].strip() if isinstance(unique_id, str) else ""
         response_topic = f"{base_topic}/{group or 'unknown'}"
+        if isinstance(unique_id, str):
+            result = {**result, "unique_id": message_unique_id(unique_id)}
         info = client.publish(response_topic, json.dumps(result, ensure_ascii=False), retain=False)
         if info.rc != mqtt.MQTT_ERR_SUCCESS:
             raise RuntimeError(mqtt.error_string(info.rc))
@@ -323,7 +336,7 @@ def watchdog_loop(client, stopping):
                     value = not value  # izmenjuje se samo, ko je naprava zdrava
                 device_watchdogs[name] = value
             payload["watchdogs"] = {name: int(device_watchdogs[name]) for name in watched_devices()}
-            client.publish(topic_status, json.dumps(payload, ensure_ascii=False), retain=False)
+            client.publish(topic_status, json.dumps(public_status(payload), ensure_ascii=False), retain=False)
         except Exception as exc:
             print("NAPAKA watchdog:", exc)
         watchdog = not watchdog

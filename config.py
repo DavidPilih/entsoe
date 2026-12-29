@@ -78,7 +78,7 @@ def setpoint_topic_name(name):
 
 
 def message_unique_id(name):
-    """unique_id v MQTT sporočilu s setpointom: devices.json "mqtt_unique_id", sicer ime naprave."""
+    """Ime naprave v vseh MQTT sporočilih (unique_id, status, watchdogs): devices.json "mqtt_unique_id", sicer ime naprave."""
     return device_settings(name).get("mqtt_unique_id", name)
 
 

@@ -493,6 +493,26 @@ class DeplastRegimeTests(unittest.TestCase):
         from config import message_unique_id
         self.assertEqual([message_unique_id(n) for n in ("Intersocks-dev", "Deplast")], ["Intersocks", "Deplast"])
 
+    def test_mqtt_messages_use_public_name(self):
+        from unittest import mock
+        import json
+        import no_mqtt_server as server
+        status = server.public_status({"watchdog": 1, "successful": ["Deplast", "Intersocks-dev"], "unsuccessful": [],
+                                       "manual_schedule": {}, "devices": {"Intersocks-dev": {"success": True}},
+                                       "watchdogs": {"Intersocks-dev": 1, "Marsigroup": 0}})
+        self.assertNotIn("Intersocks-dev", json.dumps(status))
+        self.assertEqual(status["watchdogs"], {"Intersocks": 1, "Marsigroup": 0})
+        self.assertEqual(status["successful"], ["Deplast", "Intersocks"])
+        for name, topic, public in (("Intersocks-dev", "Intersocks", "Intersocks"), ("Marsigroup", "Marsigroup", "Marsigroup"),
+                                    ("03-enerArkAgg", "03", "03-enerArkAgg")):
+            client = mock.Mock()
+            client.publish.return_value.rc = 0
+            result = {"success": True, "unique_id": name, "data": []}
+            server.send_response(client, result, base_topic="t")
+            self.assertEqual(client.publish.call_args[0][0], f"t/{topic}")
+            self.assertEqual(json.loads(client.publish.call_args[0][1])["unique_id"], public)
+            self.assertEqual(result["unique_id"], name)   # notranje ime ostane
+
     def test_service_export_permission(self):
         from unittest import mock
         import client
